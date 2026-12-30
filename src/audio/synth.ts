@@ -8,6 +8,8 @@ interface Envelope {
 }
 
 export class Synth {
+  private readonly sources = new Set<AudioScheduledSourceNode>();
+
   constructor(
     private readonly ctx: AudioContext,
     private readonly out: AudioNode,
@@ -35,6 +37,13 @@ export class Synth {
     this.play(source, envelope, filter, (envelope.time * 0.37) % 0.5);
   }
 
+  stop(): void {
+    for (const source of this.sources) {
+      source.stop();
+    }
+    this.sources.clear();
+  }
+
   private filter(type: BiquadFilterType, frequency: number): BiquadFilterNode {
     const filter = this.ctx.createBiquadFilter();
     filter.type = type;
@@ -59,7 +68,9 @@ export class Synth {
       source.connect(gain);
     }
     gain.connect(this.out);
+    this.sources.add(source);
     source.onended = () => {
+      this.sources.delete(source);
       source.disconnect();
       filter?.disconnect();
       gain.disconnect();

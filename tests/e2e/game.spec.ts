@@ -81,11 +81,13 @@ test('uses the menu choices and moves, rotates, holds and drops with the keyboar
   await expect.poll(async () => (await state(page)).player?.hold).toBe(opening.active!.type);
   await expect(page.getByTestId('hold').locator('svg')).toBeVisible();
   expect((await state(page)).player!.canHold).toBe(false);
+  const scoreBeforeSoftDrop = (await state(page)).player!.score;
+  await page.keyboard.down('Control');
   await page.keyboard.down('ArrowDown');
-  const high = (await state(page)).player!.active!.y;
-  await expect.poll(async () => (await state(page)).player?.active?.y).toBeLessThan(high);
+  await expect.poll(async () => (await state(page)).player!.score).toBeGreaterThan(scoreBeforeSoftDrop);
   await page.keyboard.up('ArrowDown');
   await page.keyboard.press('Space');
+  await page.keyboard.up('Control');
   await expect.poll(async () => (await state(page)).player?.pieces).toBe(1);
   expect((await state(page)).player!.canHold).toBe(true);
   const sound = page.locator('.mute-button');
@@ -150,18 +152,89 @@ test('pauses and resumes with the keyboard and freezes when the tab blurs', asyn
   await expect(page.getByTestId('pause')).toBeVisible();
   await expect.poll(async () => (await state(page)).audio.context).toBe('suspended');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect.poll(async () => (await state(page)).audio.context).toBe('running');
   expect((await state(page)).mode).toBe('paused');
   await page.getByTestId('pause').getByRole('button', { name: 'Weiter' }).click();
   await expect(page.getByTestId('pause')).toBeHidden();
+  await expect.poll(async () => (await state(page)).audio).toEqual({ context: 'running', music: true });
 });
 
-test('top-out ends Marathon, saves a record, and allows a clean restart', async ({ page }) => {
+test('cancels a hard-drop sound on blur and wakes audio while the match stays paused', async ({ page }) => {
+  await page.addInitScript(() => {
+    class ControlledAudioContext extends OfflineAudioContext {
+      private audioState: AudioContextState = 'running';
+
+      constructor() {
+        super(1, 48_000, 48_000);
+      }
+
+      override get state(): AudioContextState {
+        return this.audioState;
+      }
+
+      override suspend(): Promise<void> {
+        this.audioState = 'suspended';
+        this.dispatchEvent(new Event('statechange'));
+        return Promise.resolve();
+      }
+
+      override resume(): Promise<void> {
+        this.audioState = 'running';
+        this.dispatchEvent(new Event('statechange'));
+        return Promise.resolve();
+      }
+
+      override createBufferSource(): AudioBufferSourceNode {
+        const source = super.createBufferSource();
+        const stop = source.stop.bind(source);
+        source.stop = (when) => {
+          if (when === undefined) {
+            window.dispatchEvent(new Event('test-audio-source-cancelled'));
+          }
+          stop(when);
+        };
+        return source;
+      }
+    }
+
+    Object.defineProperty(window, 'AudioContext', { value: ControlledAudioContext });
+  });
+  await page.goto('/?quality=low&speed=4&seed=4');
+  await page.getByTestId('start').click();
+  await waitForPlay(page);
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await state(page)).player?.pieces).toBe(1);
+  const cancelled = await page.evaluate(() => {
+    let count = 0;
+    window.addEventListener('test-audio-source-cancelled', () => count++);
+    window.dispatchEvent(new Event('blur'));
+    return count;
+  });
+  expect(cancelled).toBeGreaterThan(0);
+  expect(await state(page)).toMatchObject({ mode: 'paused', audio: { context: 'suspended', music: false } });
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  expect(await state(page)).toMatchObject({ mode: 'paused', audio: { context: 'running', music: false } });
+});
+
+test('top-out reaches results even when the tab blurs, saves a record, and allows a clean restart', async ({ page }) => {
   await openMatch(page, '&seed=4');
   await page.keyboard.press('Space');
   await expect.poll(async () => (await state(page)).player?.pieces).toBe(1);
   const score = (await state(page)).player!.score;
-  await page.evaluate(() => window.__tetris!.topOut());
+  const modeAfterBlur = await page.evaluate(() => new Promise<GameState['mode']>((resolve) => {
+    const game = window.__tetris!;
+    game.topOut();
+    const blurAfterTopOut = (): void => {
+      if (game.state().phase === 'finished') {
+        window.dispatchEvent(new Event('blur'));
+        window.dispatchEvent(new Event('focus'));
+        resolve(game.state().mode);
+      } else {
+        requestAnimationFrame(blurAfterTopOut);
+      }
+    };
+    requestAnimationFrame(blurAfterTopOut);
+  }));
+  expect(modeAfterBlur).toBe('match');
   await expect(page.getByTestId('results')).toBeVisible();
   await expect(page.getByTestId('results').getByRole('heading')).toHaveText('Spiel vorbei');
   expect(await state(page)).toMatchObject({ mode: 'results', phase: 'finished', winnerId: null, player: { toppedOut: true, finished: true } });
@@ -171,6 +244,42 @@ test('top-out ends Marathon, saves a record, and allows a clean restart', async 
   await expect(page.getByTestId('results')).toBeHidden();
   await waitForPlay(page);
   expect((await state(page)).player).toMatchObject({ score: 0, lines: 0, pieces: 0, toppedOut: false });
+});
+
+test('pauses on WebGL context loss and waits for a manual resume after restoration', async ({ page }) => {
+  await openMatch(page, '&seed=4');
+  const canvas = page.locator('canvas.game-canvas');
+  const extension = await canvas.evaluateHandle((element) =>
+    (element as HTMLCanvasElement).getContext('webgl2')!.getExtension('WEBGL_lose_context')!);
+  const cancelled = await canvas.evaluate((element, gl) => new Promise<boolean>((resolve) => {
+    element.addEventListener('webglcontextlost', (event) => resolve(event.defaultPrevented), { once: true });
+    gl.loseContext();
+  }), extension);
+  expect(cancelled).toBe(true);
+  await expect(page.getByTestId('pause')).toBeVisible();
+  const paused = await state(page);
+  await page.keyboard.press('KeyP');
+  await page.keyboard.press('Space');
+  expect(await state(page)).toMatchObject({ mode: 'paused', time: paused.time, player: { pieces: 0 } });
+
+  await canvas.evaluate((element, gl) => new Promise<void>((resolve) => {
+    element.addEventListener('webglcontextrestored', () => resolve(), { once: true });
+    gl.restoreContext();
+  }), extension);
+  expect(await state(page)).toMatchObject({ mode: 'paused', time: paused.time });
+  await page.getByRole('button', { name: 'Weiter' }).click();
+  await waitForPlay(page);
+  await expect.poll(async () => (await state(page)).time).toBeGreaterThan(paused.time);
+});
+
+test('wraps and advances the largest accepted seed across restarts', async ({ page }) => {
+  await page.goto('/?autostart=1&quality=low&seed=9007199254740991');
+  await expect(page.getByTestId('hud')).toBeVisible();
+  expect((await state(page)).player?.next.join('')).toBe('TLJZI');
+  for (const next of ['JTLIO', 'ZTOSI', 'OTJIL']) {
+    await page.keyboard.press('KeyR');
+    expect((await state(page)).player?.next.join('')).toBe(next);
+  }
 });
 
 test('finishes Sprint on autopilot without saving a record', async ({ page }) => {
@@ -339,6 +448,39 @@ test.describe('on a phone', () => {
     await touch(page, 'pause').tap();
     await expect(page.getByTestId('pause')).toBeVisible();
     expect(errors).toEqual([]);
+  });
+
+  test('pauses with a second finger and clears a cancelled pause press', async ({ page }) => {
+    await openMatch(page, '&seed=4');
+    const pause = touch(page, 'pause');
+    await pause.evaluate((button) => {
+      for (const type of ['pointerdown', 'pointercancel', 'pointerup']) {
+        button.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: 7 }));
+      }
+    });
+    expect((await state(page)).mode).toBe('match');
+
+    const point = async (action: string, id: number) => {
+      const { x, y, width, height } = (await touch(page, action).boundingBox())!;
+      return { x: x + width / 2, y: y + height / 2, id };
+    };
+    const [left, pausePoint] = await Promise.all([point('left', 1), point('pause', 2)]);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [left] });
+    await expect(touch(page, 'left')).toHaveClass(/down/);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [left, pausePoint] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(page.getByTestId('pause')).toBeVisible();
+    await cdp.detach();
+
+    const resume = page.getByRole('button', { name: 'Weiter' });
+    await resume.click();
+    await pause.click();
+    await expect(page.getByTestId('pause')).toBeVisible();
+    await resume.click();
+    await pause.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('pause')).toBeVisible();
   });
 
   test('keeps the landscape Battle HUD, controls and results reachable', async ({ page }, testInfo) => {

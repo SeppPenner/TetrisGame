@@ -1,6 +1,6 @@
 import { NO_INPUT, type PlayerInput } from '../core/input';
 import { type TextKey, t } from '../i18n/i18n';
-import { type GamepadSnapshot, type TouchState, KEY_BINDINGS, MOVEMENT_KEYS, inputFrom, pausePressed } from './inputMapping';
+import { type GamepadSnapshot, type TouchState, MOVEMENT_KEYS, inputFrom, pausePressed } from './inputMapping';
 
 type TouchAction = keyof PlayerInput | 'pause';
 export type Shortcut = 'pause' | 'mute' | 'restart' | 'enter';
@@ -16,7 +16,12 @@ const TOUCH_GROUPS: readonly (readonly [string, readonly (readonly [TouchAction,
   ['touch-extra', [['hold', '', 'touch.hold'], ['pause', '', 'touch.pause']]],
 ];
 
-const ACTIONS = Object.keys(KEY_BINDINGS) as (keyof PlayerInput)[];
+// Well applies hold, rotation and shift in order, then either hard drops or applies gravity.
+const STEP_ORDER: Record<keyof PlayerInput, number> = {
+  hold: 0, rotateCw: 1, rotateCcw: 1, left: 2, right: 2, hardDrop: 3, softDrop: 3,
+};
+const ACTIONS = Object.keys(STEP_ORDER) as (keyof PlayerInput)[];
+const BROWSER_CTRL_KEYS = new Set(['KeyR', 'KeyT', 'KeyW', 'KeyN', 'KeyL']);
 
 interface Callbacks {
   acceptsInput(): boolean;
@@ -36,19 +41,18 @@ function connectedPads(): GamepadSnapshot[] {
 }
 
 export class Controls {
-  private readonly physicalKeys = new Set<string>();
   private readonly keys = new Set<string>();
-  private readonly tapped = new Set<string>();
   private readonly pointers = new Map<number, keyof PlayerInput>();
-  private readonly touchTapped = new Set<keyof PlayerInput>();
+  private readonly pausePointers = new Set<number>();
+  private readonly pending: (keyof PlayerInput)[] = [];
+  private readonly blocked = new Set<keyof PlayerInput>();
   private readonly pad: HTMLElement;
   private readonly coarse = window.matchMedia('(pointer: coarse)');
   private pads: GamepadSnapshot[] = [];
+  private held = NO_INPUT;
   private lastInput = NO_INPUT;
   private pauseHeld = false;
   private showTouch = false;
-  private blockHardDrop = false;
-  private blockSoftDrop = false;
 
   constructor(root: HTMLElement, private readonly callbacks: Callbacks) {
     this.pad = this.createTouchPad(root);
@@ -57,9 +61,9 @@ export class Controls {
 
     window.addEventListener('keydown', (event) => this.keydown(event));
     window.addEventListener('keyup', (event) => {
-      this.physicalKeys.delete(event.code);
-      this.keys.delete(event.code);
-      this.updateDropLocks();
+      if (this.keys.delete(event.code)) {
+        this.updateHeld();
+      }
     });
     window.addEventListener('pointerup', this.callbacks.onGesture);
     window.addEventListener('blur', () => this.leave());
@@ -81,57 +85,68 @@ export class Controls {
       this.callbacks.shortcut('pause');
     }
     this.pauseHeld = pause;
-    this.updateDropLocks();
+    this.updateHeld();
   }
 
-  /** After a transition a held drop must be released before it may affect the next piece. */
+  /** After a transition, drops, rotations and hold require a fresh press. */
   reset(): void {
-    this.tapped.clear();
-    this.touchTapped.clear();
+    this.pending.length = 0;
+    this.blocked.clear();
+    this.pausePointers.clear();
     this.pads = connectedPads();
-    const held = inputFrom(this.physicalKeys, this.pads, this.touchState());
-    this.blockHardDrop = held.hardDrop;
-    this.blockSoftDrop = held.softDrop;
+    this.held = this.heldInput();
+    for (const action of ACTIONS) {
+      if (this.held[action] && action !== 'left' && action !== 'right') {
+        this.blocked.add(action);
+      }
+    }
   }
 
-  private updateDropLocks(): void {
-    if (this.blockHardDrop || this.blockSoftDrop) {
-      const held = inputFrom(this.physicalKeys, this.pads, this.touchState());
-      this.blockHardDrop &&= held.hardDrop;
-      this.blockSoftDrop &&= held.softDrop;
+  private updateHeld(): void {
+    const held = this.heldInput();
+    const acceptsInput = this.callbacks.acceptsInput();
+    for (const action of ACTIONS) {
+      if (!held[action]) {
+        this.blocked.delete(action);
+      } else if (acceptsInput && !this.held[action]) {
+        this.pending.push(action);
+      }
     }
+    this.held = held;
   }
 
   read(): PlayerInput {
-    const keys = this.tapped.size > 0 ? new Set([...this.keys, ...this.tapped]) : this.keys;
-    const touch = this.touchState();
-    for (const action of this.touchTapped) {
-      touch[action] = true;
+    const input = { ...this.held };
+    for (const action of this.blocked) {
+      input[action] = false;
     }
-    const input = inputFrom(keys, this.pads, touch);
-    input.hardDrop &&= !this.blockHardDrop;
-    input.softDrop &&= !this.blockSoftDrop;
-    for (const action of ACTIONS) {
-      const codes = KEY_BINDINGS[action];
-      const tap = this.touchTapped.has(action) || codes.some((code) => this.tapped.has(code));
-      if (tap && input[action] && this.lastInput[action] && action !== 'softDrop') {
-        // Two consecutive taps still need one released step between their press edges.
-        input[action] = false;
-      } else {
-        this.touchTapped.delete(action);
-        codes.forEach((code) => this.tapped.delete(code));
+    for (const action of this.pending) {
+      input[action] = false;
+    }
+
+    let order = -1;
+    let consumed = 0;
+    for (const action of this.pending) {
+      const next = STEP_ORDER[action];
+      // Stop at the first press that needs a later step or a released step first.
+      if (next <= order || (this.lastInput[action] && action !== 'softDrop')) {
+        break;
       }
+      input[action] = true;
+      order = next;
+      consumed++;
     }
+    this.pending.splice(0, consumed);
     this.lastInput = input;
     return input;
   }
 
-  private touchState(): TouchState {
+  private heldInput(): PlayerInput {
     const touch: TouchState = {};
     for (const action of this.pointers.values()) {
       touch[action] = true;
     }
-    return touch;
+    return inputFrom(this.keys, this.pads, touch);
   }
 
   localize(): void {
@@ -150,7 +165,6 @@ export class Controls {
   }
 
   private leave(): void {
-    this.physicalKeys.clear();
     this.keys.clear();
     this.pointers.clear();
     this.pad.querySelectorAll('.down').forEach((button) => button.classList.remove('down'));
@@ -160,28 +174,28 @@ export class Controls {
 
   private keydown(event: KeyboardEvent): void {
     const { code } = event;
-    if (event.isComposing || event.altKey || event.metaKey || (event.ctrlKey && !code.startsWith('Control'))) {
+    const movement = MOVEMENT_KEYS.has(code);
+    const acceptsInput = this.callbacks.acceptsInput();
+    const target = event.target;
+    const textControl = target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'));
+    const ctrlChord = event.ctrlKey && !code.startsWith('Control');
+    const browserShortcut = BROWSER_CTRL_KEYS.has(code) || /^[rtwnl]$/i.test(event.key);
+    if (event.isComposing || event.altKey || event.metaKey ||
+      (ctrlChord && (!movement || !acceptsInput || textControl || browserShortcut))) {
       return;
     }
     this.callbacks.onGesture();
-    if (MOVEMENT_KEYS.has(code) && !event.repeat) {
-      this.updateDropLocks();
-      this.physicalKeys.add(code);
-    }
-    const target = event.target;
-    const nativeControl = target instanceof HTMLElement && (target.isContentEditable || target.matches('button, input, select, textarea, a[href]'));
-    if (nativeControl && (code === 'Enter' || code === 'NumpadEnter' || code === 'Space')) {
+    if ((code === 'Enter' || code === 'NumpadEnter' || (code === 'Space' && !ctrlChord)) &&
+      (textControl || (target instanceof HTMLElement && target.matches('button, a[href]')))) {
       return;
     }
-    if (MOVEMENT_KEYS.has(code)) {
+    if (movement) {
       if (!event.repeat) {
         this.keys.add(code);
+        this.updateHeld();
       }
-      if (this.callbacks.acceptsInput()) {
+      if (acceptsInput) {
         event.preventDefault();
-        if (!event.repeat) {
-          this.tapped.add(code);
-        }
       }
     }
     const shortcut = SHORTCUTS.get(code);
@@ -213,7 +227,27 @@ export class Controls {
 
   private bindTouchButton(button: HTMLButtonElement, action: TouchAction): void {
     if (action === 'pause') {
-      button.addEventListener('click', () => this.callbacks.shortcut('pause'));
+      button.addEventListener('pointerdown', (event) => {
+        if (event.button === 0) {
+          this.pausePointers.add(event.pointerId);
+        }
+      });
+      button.addEventListener('pointerup', (event) => {
+        if (this.pausePointers.delete(event.pointerId)) {
+          this.callbacks.shortcut('pause');
+        }
+      });
+      const cancel = (event: PointerEvent): void => {
+        this.pausePointers.delete(event.pointerId);
+      };
+      button.addEventListener('pointercancel', cancel);
+      button.addEventListener('pointerleave', cancel);
+      button.addEventListener('lostpointercapture', cancel);
+      button.addEventListener('click', (event) => {
+        if (event.detail === 0) {
+          this.callbacks.shortcut('pause');
+        }
+      });
       return;
     }
     button.addEventListener('pointerdown', (event) => {
@@ -222,25 +256,24 @@ export class Controls {
       }
       event.preventDefault();
       this.callbacks.onGesture();
-      this.updateDropLocks();
       if (button.hasPointerCapture(event.pointerId) === false && event.isTrusted) {
         button.setPointerCapture(event.pointerId);
       }
       this.pointers.set(event.pointerId, action);
-      this.touchTapped.add(action);
+      this.updateHeld();
       button.classList.add('down');
     });
     const release = (event: PointerEvent): void => {
       this.pointers.delete(event.pointerId);
       button.classList.toggle('down', [...this.pointers.values()].includes(action));
-      this.updateDropLocks();
+      this.updateHeld();
     };
     button.addEventListener('pointerup', release);
     button.addEventListener('pointercancel', release);
     button.addEventListener('lostpointercapture', release);
     button.addEventListener('click', (event) => {
-      if (event.detail === 0 && this.callbacks.acceptsInput()) {
-        this.touchTapped.add(action);
+      if (event.detail === 0 && this.callbacks.acceptsInput() && !this.held[action]) {
+        this.pending.push(action);
       }
     });
   }

@@ -14,7 +14,7 @@ import { Controls, type Shortcut } from './controls';
 import { fillRows, giveGarbage, snapshotWell, stackHeight, topOut } from './debug';
 import { type GameOptions, timeScale } from './options';
 
-export type GameMode = 'menu' | 'match' | 'paused' | 'results';
+type GameMode = 'menu' | 'match' | 'paused' | 'results';
 
 const MAX_FRAME_SECONDS = 0.1;
 const MAX_STEPS_PER_FRAME = 120;
@@ -42,10 +42,11 @@ export class Game {
   private resultsTimer: number | null = null;
   private record: RecordResult | null = null;
   private ready = false;
+  private contextLost = false;
 
   constructor(root: HTMLElement, options: GameOptions = {}) {
     this.scale = timeScale(options.timeScale ?? 1);
-    this.seed = options.seed ?? Math.floor(Math.random() * 0x100000000);
+    this.seed = (options.seed ?? Math.random() * 0x100000000) >>> 0;
     this.autopilot = options.autopilot ?? false;
 
     const stage = document.createElement('div');
@@ -100,6 +101,15 @@ export class Game {
       this.screens.showMenu();
     }
     this.localize();
+    const canvas = this.renderer.renderer.domElement;
+    canvas.addEventListener('webglcontextlost', (event) => {
+      event.preventDefault();
+      this.contextLost = true;
+      this.setPaused(true);
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+    });
     window.__tetris = this.debugHook();
   }
 
@@ -142,10 +152,11 @@ export class Game {
     this.match = new Match({
       mode: settings.mode,
       world: this.worldFor(settings.world),
-      seed: this.seed++,
+      seed: this.seed,
       difficulty: settings.difficulty,
       startLevel: settings.startLevel,
     });
+    this.seed = (this.seed + 1) >>> 0;
     const playerId = this.match.player!.id;
     this.match.setAutopilot(playerId, this.autopilot);
     this.usedAutopilot = this.autopilot;
@@ -159,7 +170,11 @@ export class Game {
     this.screens.hideAll();
     this.hud.show(this.match);
     this.controls.setTouchVisible(true);
-    this.sound.startMusic(this.currentTempo());
+    if (this.contextLost) {
+      this.setPaused(true);
+    } else {
+      this.sound.startMusic(this.currentTempo());
+    }
   }
 
   private toMenu(): void {
@@ -180,7 +195,7 @@ export class Game {
   }
 
   private setPaused(paused: boolean): boolean {
-    if (paused && this.mode === 'match') {
+    if (paused && this.mode === 'match' && this.match.phase !== 'finished') {
       this.mode = 'paused';
       this.controls.reset();
       this.controls.setTouchVisible(false);
@@ -188,7 +203,7 @@ export class Game {
       this.sound.stopMusic();
       return true;
     }
-    if (!paused && this.mode === 'paused') {
+    if (!paused && this.mode === 'paused' && !this.contextLost) {
       this.mode = 'match';
       this.controls.reset();
       this.controls.setTouchVisible(this.match.phase !== 'finished');
@@ -271,6 +286,7 @@ export class Game {
     while (this.accumulator >= PHYSICS_DT && this.match.phase !== 'finished') {
       const playing = this.match.phase === 'playing';
       this.match.step(PHYSICS_DT, this.mode === 'match' && playing ? this.controls.read() : NO_INPUT);
+      this.renderer.captureStep();
       this.accumulator -= PHYSICS_DT;
       if (!playing && this.match.playing && this.mode === 'match') {
         this.controls.reset();

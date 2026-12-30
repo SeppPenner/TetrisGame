@@ -75,6 +75,8 @@ export class Sound {
   sleep(): void {
     this.asleep = true;
     this.syncMusic();
+    this.synth?.stop();
+    this.lastEffect.clear();
     void this.ctx?.suspend().catch(() => undefined);
   }
 
