@@ -24,6 +24,8 @@ interface Flash {
   height: number;
   strength: number;
   kind: FlashKind;
+  originX: number;
+  driftX: number;
   mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
 }
 
@@ -77,7 +79,7 @@ function createFlash(geometry: THREE.PlaneGeometry): Flash {
   }));
   mesh.visible = false;
   mesh.renderOrder = 4;
-  return { mesh, age: 0, life: 0, width: 0, height: 0, strength: 0, kind: TRAIL };
+  return { mesh, age: 0, life: 0, width: 0, height: 0, strength: 0, kind: TRAIL, originX: 0, driftX: 0 };
 }
 
 /** One set per well, in its local coordinates so effects follow the responsive layout. */
@@ -94,7 +96,7 @@ export class EffectsView {
 
   private emit(
     kind: FlashKind, x: number, y: number, width: number, height: number,
-    tint: THREE.Color, life: number, strength: number,
+    tint: THREE.Color, life: number, strength: number, driftX = 0,
   ): void {
     const flash = this.flashes[this.next]!;
     this.next = (this.next + 1) % this.flashes.length;
@@ -104,6 +106,8 @@ export class EffectsView {
     flash.width = width;
     flash.height = height;
     flash.strength = strength;
+    flash.originX = x;
+    flash.driftX = driftX;
     const { mesh } = flash;
     mesh.visible = true;
     mesh.position.set(x, y, 0.66);
@@ -142,27 +146,26 @@ export class EffectsView {
           if (y >= WELL_HEIGHT) {
             return;
           }
-          this.emit(STREAK, 0, cellY(y), WELL_WIDTH + 1.7, 2.4, tint, 0.35, 1.65);
+          this.emit(STREAK, 0, cellY(y), WELL_WIDTH, 0.92, tint, 0.2, 0.9);
           for (let x = 0; x < WELL_WIDTH; x++) {
             const color = FACE_COLOR[event.colors[row]?.[x] ?? 'G'];
-            for (let i = 0; i < (major ? 6 : 4); i++) {
-              this.shards.emit(cellX(x), cellY(y), i === 0 ? tint : color, major ? 1.28 : 0.93, cellX(x) * 0.88);
+            for (let i = 0; i < (major ? 4 : 3); i++) {
+              this.shards.emit(cellX(x), cellY(y), i === 0 ? tint : color, major ? 0.83 : 0.72, cellX(x) * 0.88);
             }
           }
         });
-        if (major) {
+        if (major && event.rows.length > 0) {
           const center = event.rows.reduce((sum, y) => sum + cellY(y), 0) / event.rows.length;
-          this.emit(WAVE, 0, center, 18, 12, tint, 0.66, 1.4);
-          this.emit(GLOW, 0, center, 14, 8, tint, 0.44, 1.2);
+          for (const side of [-1, 1]) {
+            this.emit(STREAK, side * (WELL_WIDTH / 2 + 1.65), center, 2.2, 1.8, tint, 0.3, 0.98, side * 2.5);
+          }
           this.view.impact(0.22);
         }
-        this.view.pulse('clear', major ? 1 : 0.46);
+        this.view.pulse('clear', major ? 0.68 : 0.46);
         break;
       }
       case 'levelUp':
-        this.view.pulse('level', 1);
-        this.emit(GLOW, 0, WELL_HEIGHT / 2, 14, 25, GOLD, 0.85, 0.82);
-        this.emit(WAVE, 0, WELL_HEIGHT / 2, 14, 23, GOLD, 0.76, 0.75);
+        this.view.pulse('level', 0.9);
         break;
       case 'attack':
         this.view.pulse(event.fromId === this.view.well.id ? 'clear' : 'danger', 0.68);
@@ -199,6 +202,7 @@ export class EffectsView {
         continue;
       }
       const growth = flash.kind === WAVE ? 0.23 + 0.77 * progress ** 0.7 : 1;
+      mesh.position.x = flash.originX + flash.driftX * progress;
       mesh.scale.set(flash.width * growth, flash.height * growth, 1);
       mesh.material.uniforms.uAge!.value = progress;
       mesh.material.uniforms.uStrength!.value = flash.strength * (1 - progress) ** 1.55;

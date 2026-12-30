@@ -27,7 +27,22 @@ html, body, #app {
   overflow: hidden;
 }
 
-#app { position: relative; }
+#app {
+  position: relative;
+  --stats-height: 44px;
+  --touch-height: clamp(44px, 12vmin, 62px);
+  --touch-space: 0px;
+  --banner-height: 31px;
+}
+
+@media (pointer: coarse) {
+  #app { --touch-space: calc(var(--touch-height) + 6px); }
+}
+
+.stage, .hud {
+  padding-top: calc(var(--safe-top) + var(--stats-height) + 6px);
+  padding-bottom: calc(var(--safe-bottom) + var(--touch-space) + var(--banner-height));
+}
 
 .stage, .game-canvas {
   position: absolute;
@@ -69,23 +84,48 @@ button:focus-visible {
 .menu-panel {
   display: flex;
   flex-direction: column;
-  gap: clamp(16px, 2.8vh, 30px);
-  width: min(590px, 54vw);
+  gap: clamp(14px, 2.45vh, 28px);
+  width: min(630px, 54vw);
   min-width: min(100%, 450px);
-  padding: clamp(28px, 5vh, 56px) clamp(22px, 4.1vw, 68px);
+  padding: clamp(24px, 4.5vh, 52px) clamp(22px, 4.1vw, 68px);
 }
 
 .logo {
   display: flex;
   align-items: center;
-  gap: clamp(13px, 2vw, 24px);
-  margin: 0 0 4px;
-  font-size: clamp(37px, 6.1vw, 82px);
-  font-weight: 800;
-  letter-spacing: -.075em;
+  gap: .22em;
+  margin: 0;
+  font-family: 'Arial Black', var(--font);
+  font-size: clamp(36px, 5.7vw, 76px);
+  font-weight: 900;
+  letter-spacing: -.065em;
   line-height: 1;
-  color: #f3fdff;
-  text-shadow: 0 8px 26px #030e22a8;
+}
+
+.logo-word {
+  display: inline-flex;
+  white-space: nowrap;
+  transform: skewX(-5deg);
+  filter: drop-shadow(0 3px #081519) drop-shadow(0 2px #07111ccb);
+}
+
+.logo-word span {
+  padding: 0 .025em .09em;
+  background: var(--logo-face);
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: .035em #102232;
+  paint-order: stroke fill;
+}
+
+.logo-tetris { --logo-face: linear-gradient(#fff7cf 20%, #ffd791 53%, #f9a26e 94%); }
+.logo-game { --logo-face: linear-gradient(#edfff9 20%, #98efd7 53%, #43c6bd 94%); }
+
+.menu-subtitle {
+  margin: 4px 0 0;
+  color: var(--soft-text);
+  font-size: clamp(.86rem, 2.3vmin, 1.07rem);
+  line-height: 1.2;
 }
 
 .logo-mark {
@@ -480,9 +520,10 @@ kbd {
   left: 50%;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: center;
   width: min(420px, calc(100% - 122px));
+  height: var(--stats-height);
   margin: 0;
-  padding: 5px 0;
   transform: translateX(-50%);
 }
 
@@ -506,18 +547,23 @@ kbd {
   line-height: 1.07;
 }
 
-.hud-hold, .hud-next {
+.hud-left, .hud-next {
   position: absolute;
-  top: max(calc(var(--safe-top) + 32px), var(--well-top, 15%));
+  top: var(--well-top, 15%);
+}
+
+.hud-hold, .hud-next {
   padding: 6px 4px;
   text-align: center;
 }
 
 .hud .hud-label { font-size: clamp(.58rem, 1.28vw, .75rem); }
 
-.hud-hold {
+.hud-left {
   right: calc(100% - var(--well-left, 26%) + var(--hud-gap));
   width: min(var(--rail), calc(var(--well-left, 26%) - 2 * var(--hud-gap)));
+  display: grid;
+  gap: 5px;
 }
 
 .hud-next {
@@ -548,15 +594,15 @@ kbd {
 .piece-preview { display: block; width: min(100%, 62px); height: 100%; }
 
 .hud-opponent, .hud-incoming, .hud-autopilot {
-  position: absolute;
   padding: 3px 7px;
-  white-space: nowrap;
   font-size: .72rem;
 }
 
 .hud-opponent {
+  position: absolute;
   top: var(--opponent-top);
   left: var(--opponent-x);
+  white-space: nowrap;
   transform: translate(-50%, calc(-100% - 5px));
 }
 
@@ -565,10 +611,23 @@ kbd {
   left: var(--opponent-left);
   transform: translate(calc(-100% - 7px), 0);
 }
-.hud-incoming { top: calc(var(--well-top, 15%) + 9px); right: calc(100% - var(--well-x, 50%) + 8px); color: var(--gold); }
-.hud-autopilot { top: calc(var(--well-top, 15%) + 9px); left: calc(var(--well-x, 50%) + 8px); color: var(--accent); }
+.hud-incoming, .hud-autopilot {
+  justify-self: end;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: 5px;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
 
-.hud-countdown, .hud-banner {
+.hud-incoming { color: var(--gold); }
+.hud-autopilot {
+  padding-inline: 3px;
+  color: var(--accent);
+  font-size: clamp(.6rem, 2.8vw, .69rem);
+}
+
+.hud-countdown {
   position: absolute;
   left: var(--well-x, 50%);
   width: max-content;
@@ -586,26 +645,36 @@ kbd {
   text-shadow: 0 3px 1px #111f2d, 0 4px 18px #091122;
 }
 
-.hud-countdown.go { color: var(--accent); }
+.hud-countdown.go {
+  inset: auto var(--safe-right) calc(var(--safe-bottom) + var(--touch-space)) var(--safe-left);
+  width: auto;
+  max-width: none;
+  transform: none;
+  color: var(--accent);
+  font-size: 1.35rem;
+  line-height: 1.3;
+}
+
+.hud-countdown.go:has(~ .hud-banner:not(.hidden)) { visibility: hidden; }
 
 .hud-banner {
-  top: calc(var(--well-y, 50%) - 12vh);
-  z-index: 1;
+  position: absolute;
+  inset: auto var(--safe-right) calc(var(--safe-bottom) + var(--touch-space)) var(--safe-left);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 5px;
-  transform: translateX(-50%);
+  gap: 3px 5px;
 }
 
 .hud-banner span {
-  padding: 6px 12px;
+  padding: 3px 8px;
   border: 1px solid #ddf9ff70;
   border-radius: 9px;
   background: #122835f5;
   box-shadow: 0 4px 18px #0e162a63;
-  font-size: clamp(.8rem, 2.15vmin, 1.26rem);
+  font-size: clamp(.73rem, 1.8vmin, .96rem);
   font-weight: 750;
+  line-height: 1.15;
   animation: banner-in .22s ease-out;
 }
 
@@ -631,8 +700,7 @@ kbd {
   display: grid;
   place-content: center;
   min-width: 44px;
-  min-height: 44px;
-  height: clamp(44px, 12vmin, 62px);
+  height: var(--touch-height);
   padding: 3px clamp(4px, 1vw, 9px);
   border: 1px solid #d4efff78;
   border-radius: 11px;
@@ -657,8 +725,10 @@ kbd {
     padding: max(25px, var(--safe-top)) max(18px, var(--safe-right)) max(24px, var(--safe-bottom)) max(18px, var(--safe-left));
   }
 
-  .logo { font-size: clamp(40px, 10.5vw, 61px); }
+  .logo { font-size: clamp(34px, 10.8vw, 61px); }
 }
+
+@media (max-width: 500px) { #app { --banner-height: 48px; } }
 
 @media (max-width: 620px) {
   .hud-stats {
@@ -673,17 +743,20 @@ kbd {
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
+  #app { --stats-height: 37px; }
+
   .menu-panel {
-    gap: 8px;
+    gap: 6px;
     width: min(500px, 60vw);
     min-width: min(100%, 378px);
     padding: 8px clamp(14px, 3vw, 29px);
   }
 
-  .logo { margin-bottom: 0; font-size: clamp(32px, 8vh, 48px); }
+  .logo { font-size: clamp(32px, 10vh, 48px); }
   .option { gap: 4px; }
-  .options { gap: 5px 12px; }
+  .options { gap: 5px 8px; }
   .segmented button { min-height: 27px; padding: 3px 8px; }
+  .options .segmented button { min-width: 32px; padding-inline: 6px; }
   .mode-detail { min-height: 0; margin-top: 4px; }
   .worlds { margin-top: 4px; }
   .world .choice-text { padding-block: 4px; }
@@ -691,39 +764,21 @@ kbd {
   .btn, .btn.start { min-height: 37px; }
   .card { gap: 8px; padding: 14px 18px; }
   .help-table th, .help-table td { padding-block: 2px; }
-  .hud-stats {
-    top: max(4px, env(safe-area-inset-top));
-    left: calc(var(--well-right, 65%) + var(--hud-gap));
-    width: min(330px, calc(100% - var(--well-right, 65%) - var(--hud-gap) - var(--safe-right) - 39px));
-    padding-block: 4px;
-    transform: none;
-  }
   .hud-stats > div { padding-inline: 1px; }
   .hud-stats dd { font-size: clamp(.72rem, 2vw, 1rem); }
-  .hud-hold, .hud-next { top: max(var(--well-top, 15%), calc(var(--safe-top) + 33px)); }
   .mute-button { width: 36px; height: 36px; padding: 6px; }
   .touch-right { margin-left: auto; }
 }
 
 @media (max-width: 430px) {
-  .touch { flex-wrap: wrap; gap: 3px; }
-  .touch > div { gap: 3px; }
-  .touch button { min-width: 38px; min-height: 42px; }
-}
-
-@media (orientation: portrait) and (max-width: 365px), (orientation: portrait) and (max-height: 700px) and (max-width: 500px) {
-  #app:has(.hud-battle:not(.hidden)) .touch {
+  .touch {
     display: grid;
-    grid-template-columns: repeat(3, 40px) max-content;
-    grid-template-rows: repeat(2, auto);
-    justify-content: start;
+    grid-template-columns: repeat(6, minmax(0, 1fr)) repeat(2, minmax(max-content, 1.25fr));
+    gap: 3px;
   }
 
-  #app:has(.hud-battle:not(.hidden)) .touch > div { display: contents; }
-  #app:has(.hud-battle:not(.hidden)) .touch-left button { grid-row: 1; }
-  #app:has(.hud-battle:not(.hidden)) .touch-right button { grid-row: 2; }
-  #app:has(.hud-battle:not(.hidden)) .touch button[data-key="hold"] { grid-area: 1 / 4; }
-  #app:has(.hud-battle:not(.hidden)) .touch button[data-key="pause"] { grid-area: 2 / 4; }
+  .touch > div { display: contents; }
+  .touch button { min-width: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

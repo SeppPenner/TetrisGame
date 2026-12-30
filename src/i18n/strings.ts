@@ -18,6 +18,7 @@ export const STRINGS = {
     en: 'The game could not start. Reload the page or try another browser.',
   },
 
+  'menu.subtitle': { de: 'Blockpuzzle in 3D', en: 'Block puzzles in 3D' },
   'menu.mode': { de: 'Spielmodus', en: 'Game mode' },
   'menu.world': { de: 'Welt', en: 'World' },
   'menu.difficulty': { de: 'Schwierigkeit', en: 'Difficulty' },

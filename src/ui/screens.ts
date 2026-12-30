@@ -119,12 +119,17 @@ export class Screens {
     this.menu.className = 'screen menu';
     this.menu.dataset.testid = 'menu';
     this.menu.setAttribute('aria-labelledby', 'menu-title');
+    const title = t('app.title');
+    const gameStart = title.indexOf('Game');
     this.menu.innerHTML = `
       <div class="menu-panel">
-        <h1 class="logo" id="menu-title">
-          <span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-          <span data-text="app.title"></span>
-        </h1>
+        <header class="menu-heading">
+          <h1 class="logo" id="menu-title" aria-label="${title}">
+            <span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span class="logo-word"><span class="logo-tetris">${title.slice(0, gameStart)}</span><span class="logo-game">${title.slice(gameStart)}</span></span>
+          </h1>
+          <p class="menu-subtitle" data-text="menu.subtitle"></p>
+        </header>
         <div class="menu-mode">
           ${option('mode', 'menu.mode')}
           <p class="mode-detail" aria-live="polite"></p>

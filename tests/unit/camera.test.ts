@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layoutFor, WELL_HEIGHT, WELL_WIDTH, type Layout, type WellPlacement } from '../../src/render/camera';
+import { fitMatchLayout, layoutFor, WELL_HEIGHT, WELL_WIDTH, type Layout, type WellPlacement } from '../../src/render/camera';
 
 function bounds(well: WellPlacement) {
   return {
@@ -60,6 +60,22 @@ describe('well camera layout', () => {
       expectVisible(layout, opponent);
       expect(opponent.scale).toBeLessThan(layout.primary.scale);
       expect(bounds(opponent).top).toBeLessThan(bounds(layout.primary).bottom);
+    },
+  );
+
+  it.each([[412, 839], [390, 844], [360, 640], [844, 390], [667, 375]])(
+    'fits both Battle wells between the HUD and touch controls at %i by %i',
+    (width, height) => {
+      const top = 60 / height;
+      const bottom = (width <= 500 ? 115 : 95) / height;
+      const layout = fitMatchLayout(layoutFor(width / height, true), top, bottom);
+      expect(layout.width / layout.height).toBeCloseTo(width / height);
+      for (const well of [layout.primary, layout.secondary!]) {
+        expectVisible(layout, well);
+        const edges = bounds(well);
+        expect(edges.top).toBeLessThan(layout.centerY + (0.5 - top) * layout.height);
+        expect(edges.bottom).toBeGreaterThan(layout.centerY - (0.5 - bottom) * layout.height);
+      }
     },
   );
 

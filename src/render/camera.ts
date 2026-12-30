@@ -22,6 +22,33 @@ export interface Layout {
 export type ViewMode = 'menu' | 'match';
 
 const primaryWell: WellPlacement = { x: 0, bottom: 0, scale: 1, yaw: -0.098 };
+const SPAWN_HEADROOM = 3;
+const SILL_DEPTH = 0.6;
+const MOTION_MARGIN = 0.55;
+
+/** CSS reserves the space occupied by the HUD and touch controls in pixels. */
+export function layoutForElement(element: HTMLElement, battle: boolean, view: ViewMode = 'match'): Layout {
+  const width = Math.max(1, element.clientWidth);
+  const height = Math.max(1, element.clientHeight);
+  const layout = layoutFor(width / height, battle, view);
+  if (view === 'menu') {
+    return layout;
+  }
+  const { paddingTop, paddingBottom } = getComputedStyle(element);
+  return fitMatchLayout(layout, parseFloat(paddingTop) / height, parseFloat(paddingBottom) / height);
+}
+
+/** Fit the wells inside the usable screen band while keeping the canvas full size. */
+export function fitMatchLayout(layout: Layout, topInset: number, bottomInset: number): Layout {
+  const wells = layout.secondary ? [layout.primary, layout.secondary] : [layout.primary];
+  const top = Math.max(...wells.map((well) => well.bottom + (WELL_HEIGHT + SPAWN_HEADROOM) * well.scale)) + MOTION_MARGIN;
+  const bottom = Math.min(...wells.map((well) => well.bottom - SILL_DEPTH * well.scale)) - MOTION_MARGIN;
+  const height = Math.max(layout.height, (top - bottom) / Math.max(0.1, 1 - topInset - bottomInset));
+  const centerY = THREE.MathUtils.clamp(
+    layout.centerY, top - (0.5 - topInset) * height, bottom + (0.5 - bottomInset) * height,
+  );
+  return { ...layout, height, centerY, width: layout.width * height / layout.height };
+}
 
 // The portrait opponent sits below the player's field. Wide views keep the match on one line.
 export function layoutFor(aspect: number, battle: boolean, view: ViewMode = 'match'): Layout {

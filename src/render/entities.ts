@@ -48,18 +48,19 @@ export class EntitiesView {
     this.group.position.set(placement.x, placement.bottom - this.nudge, 0);
     this.group.rotation.y = placement.yaw;
     this.group.scale.setScalar(placement.scale);
-    this.strength *= Math.exp(-3.3 * dt);
+    const levelPulse = this.glowColor === GLOW_COLOURS.level;
+    this.strength *= Math.exp((levelPulse ? -9 : -3.3) * dt);
     this.nudge *= Math.exp(-17 * dt);
 
     const well = this.well;
-    this.glow.copy(this.accent).lerp(this.glowColor, this.strength);
+    this.glow.copy(this.accent).lerp(this.glowColor, Math.min(1, this.strength * (levelPulse ? 1.65 : 1)));
     this.frame.update(well.pendingGarbage, this.strength, this.glow);
 
     this.blocks.clear();
     const clearing = well.clearingRows;
     for (let y = 0; y < BOARD.visibleHeight; y++) {
       const progress = clearing.includes(y) ? well.clearProgress : 0;
-      const flash = Math.sin(progress * Math.PI * 0.76) * 0.82;
+      const flash = Math.sin(progress * Math.PI * 0.76) * 0.45;
       const scale = 1 - 0.33 * progress ** 3;
       for (let x = 0; x < BOARD.width; x++) {
         const kind = well.board.get(x, y);

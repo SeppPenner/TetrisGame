@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { PIECE_COLORS, type CellKind } from '../core/pieces';
+import { PIECE_COLORS, PIECE_TYPES, type CellKind } from '../core/pieces';
 import { blockTexture } from './textures';
 
 const WHITE = new THREE.Color(0xffffff);
-const KINDS: readonly CellKind[] = ['I', 'O', 'T', 'S', 'Z', 'J', 'L', 'G'];
+const KINDS: readonly CellKind[] = [...PIECE_TYPES, 'G'];
 
 export const FACE_COLOR = Object.fromEntries(
   KINDS.map((kind) => [kind, new THREE.Color(PIECE_COLORS[kind])]),

@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { MatchEvent } from '../core/events';
 import type { Match } from '../core/match';
 import type { WorldId } from '../core/worldData';
-import { CameraRig, layoutFor, type Layout, type ViewMode } from './camera';
+import { CameraRig, layoutFor, layoutForElement, type Layout, type ViewMode } from './camera';
 import { EffectsView } from './effects';
 import { EntitiesView } from './entities';
 import { createEnvironment, createLights, type Environment } from './environment';
@@ -31,7 +31,6 @@ export class GameRenderer {
   private currentWorld: Environment | null = null;
   private focusId: number | null = null;
   private view: ViewMode = 'menu';
-  private aspect = 1;
   private layout: Layout = layoutFor(1, false, 'menu');
   private quality: RenderQuality;
   private time = 0;
@@ -70,12 +69,11 @@ export class GameRenderer {
     if (this.quality === 'high') {
       this.post?.setSize(width, height, ratio);
     }
-    this.aspect = width / height;
     this.updateLayout();
   };
 
   private updateLayout(): void {
-    this.layout = layoutFor(this.aspect, this.wells.size > 1, this.view);
+    this.layout = layoutForElement(this.stage, this.wells.size > 1, this.view);
   }
 
   attach(match: Match, focusId: number | null, view: ViewMode): void {

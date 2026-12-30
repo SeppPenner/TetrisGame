@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PIECE_TYPES, type CellKind } from '../core/pieces';
 import type { Theme } from './themes';
 
 function canvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -70,22 +71,23 @@ export function glassTexture(theme: Theme): THREE.CanvasTexture {
   return textureFor(element);
 }
 
-const glyphs = [
-  [[-12, 0], [12, 0]],
-  [[-8, -8], [8, -8], [8, 8], [-8, 8], [-8, -8]],
-  [[-11, -6], [11, -6], [0, -6], [0, 10]],
-  [[-10, 7], [-4, 0], [4, 0], [10, -7]],
-  [[-10, -7], [-4, 0], [4, 0], [10, 7]],
-  [[4, -10], [4, 7], [-6, 7]],
-  [[-4, -10], [-4, 7], [6, 7]],
-  [[-8, -8], [8, 8], [0, 0], [8, -8], [-8, 8]],
-];
+export const BLOCK_FACE_GLYPHS: Readonly<Record<CellKind, readonly (readonly [number, number])[]>> = {
+  I: [[-12, 0], [12, 0]],
+  O: [[-8, -8], [8, -8], [8, 8], [-8, 8], [-8, -8]],
+  T: [[-11, -6], [11, -6], [0, -6], [0, 10]],
+  S: [[-10, 7], [-4, 0], [4, 0], [10, -7]],
+  Z: [[-10, -7], [-4, 0], [4, 0], [10, 7]],
+  J: [[4, -10], [4, 7], [-6, 7]],
+  L: [[-4, -10], [-4, 7], [6, 7]],
+  G: [[-8, -8], [8, 8], [0, 0], [8, -8], [-8, 8]],
+};
 
 /** One front-face texture per piece kind, packed into an atlas for instancing. */
 export function blockTexture(): THREE.CanvasTexture {
   const [element, context] = canvas(512, 256);
   const size = 128;
-  glyphs.forEach((glyph, index) => {
+  ([...PIECE_TYPES, 'G'] as const).forEach((kind, index) => {
+    const glyph = BLOCK_FACE_GLYPHS[kind];
     context.save();
     context.translate((index % 4) * size, (1 - Math.floor(index / 4)) * size);
 

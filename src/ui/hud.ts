@@ -4,13 +4,13 @@ import type { Match } from '../core/match';
 import type { PieceType } from '../core/pieces';
 import type { ClearInfo } from '../core/scoring';
 import { t, type TextKey } from '../i18n/i18n';
-import { layoutFor } from '../render/camera';
+import { layoutForElement } from '../render/camera';
 import { formatInteger, formatTime } from './format';
 import { piecePreviewSvg } from './piecePreview';
 
 const NEXT_SLOTS = BOARD.nextCount;
-const BANNER_SECONDS = 1.85;
-const COUNTDOWN_GO_SECONDS = 1;
+const BANNER_SECONDS = 1.2;
+const COUNTDOWN_GO_SECONDS = 0.65;
 const SPIN_KEYS = ['hud.spin', 'hud.spinSingle', 'hud.spinDouble', 'hud.spinTriple'] as const;
 
 interface Banner {
@@ -83,9 +83,13 @@ export class Hud {
         <div><dt data-text="hud.level"></dt><dd data-testid="level"></dd></div>
         <div><dt data-text="hud.time"></dt><dd data-testid="time"></dd></div>
       </dl>
-      <div class="hud-hold hud-glass" data-testid="hold">
-        <div class="hud-label" data-text="hud.hold"></div>
-        <div class="hud-hold-piece"></div>
+      <div class="hud-left">
+        <div class="hud-hold hud-glass" data-testid="hold">
+          <div class="hud-label" data-text="hud.hold"></div>
+          <div class="hud-hold-piece"></div>
+        </div>
+        <div class="hud-autopilot hud-glass hidden" data-text="hud.autopilot"></div>
+        <div class="hud-incoming hud-glass hidden"></div>
       </div>
       <div class="hud-next hud-glass" data-testid="next">
         <div class="hud-label" data-text="hud.next"></div>
@@ -95,8 +99,6 @@ export class Hud {
         <span class="hud-label" data-text="hud.opponent"></span>
         <span class="hud-opponent-lines"></span>
       </div>
-      <div class="hud-incoming hud-glass hidden"></div>
-      <div class="hud-autopilot hud-glass hidden" data-text="hud.autopilot"></div>
       <div class="hud-countdown hidden" data-testid="countdown" role="status"></div>
       <div class="hud-banner hidden" data-testid="banner" role="status"></div>`;
     const node = (selector: string) => this.root.querySelector<HTMLElement>(selector)!;
@@ -122,7 +124,6 @@ export class Hud {
   show(match: Match): void {
     this.hide();
     this.activeMatch = match;
-    this.root.classList.toggle('hud-battle', match.mode === 'battle');
     this.root.classList.remove('hidden');
     this.layout();
     this.update(match, match.player?.id ?? null, 0);
@@ -279,12 +280,13 @@ export class Hud {
     if (width === 0 || height === 0) {
       return;
     }
-    const layout = layoutFor(width / height, this.activeMatch.mode === 'battle');
+    const layout = layoutForElement(this.root, this.activeMatch.mode === 'battle');
     const scale = height / layout.height;
     const x = (worldX: number) => width / 2 + worldX * scale;
     const y = (worldY: number) => height / 2 + (layout.centerY - worldY) * scale;
-    const left = x(layout.primary.x - BOARD.width * layout.primary.scale / 2);
-    const right = x(layout.primary.x + BOARD.width * layout.primary.scale / 2);
+    const frameHalfWidth = BOARD.width / 2 + 0.65;
+    const left = x(layout.primary.x - frameHalfWidth * layout.primary.scale);
+    const right = x(layout.primary.x + frameHalfWidth * layout.primary.scale);
     const top = y(layout.primary.bottom + BOARD.visibleHeight * layout.primary.scale);
     const secondary = layout.secondary;
     const stacked = secondary !== null && secondary.bottom < layout.primary.bottom;
@@ -292,8 +294,8 @@ export class Hud {
     let nextLeft = right;
     let nextRight = width;
     if (secondary && !stacked) {
-      const middleRight = x(secondary.x - BOARD.width * secondary.scale / 2);
-      const outerLeft = x(secondary.x + BOARD.width * secondary.scale / 2);
+      const middleRight = x(secondary.x - frameHalfWidth * secondary.scale);
+      const outerLeft = x(secondary.x + frameHalfWidth * secondary.scale);
       if (middleRight - right >= 58 || middleRight - right >= width - outerLeft) {
         nextRight = middleRight;
       } else {
@@ -302,15 +304,14 @@ export class Hud {
     }
     const positions = {
       'well-left': left,
-      'well-right': right,
       'well-x': x(layout.primary.x),
       'well-top': top,
       'well-y': y(layout.primary.bottom + BOARD.visibleHeight * layout.primary.scale / 2),
       'next-left': nextLeft,
       'next-width': nextRight - nextLeft,
       'opponent-x': secondary ? x(secondary.x) : 0,
-      'opponent-left': secondary ? x(secondary.x - BOARD.width * secondary.scale / 2) : 0,
-      'opponent-top': secondary ? y(secondary.bottom + (BOARD.visibleHeight + (stacked ? 0 : 1.8)) * secondary.scale) : 0,
+      'opponent-left': secondary ? x(secondary.x - frameHalfWidth * secondary.scale) : 0,
+      'opponent-top': secondary ? y(secondary.bottom + (BOARD.visibleHeight + (stacked ? 0 : 3.2)) * secondary.scale) : 0,
     };
     for (const [name, value] of Object.entries(positions)) {
       this.root.style.setProperty(`--${name}`, `${value}px`);
