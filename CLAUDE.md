@@ -15,7 +15,7 @@ The project is laid out as follows.
   garbage exchange and finish. `modes.ts` and `worldData.ts` list the game modes and worlds.
   `scoring.ts` computes points, garbage and gravity. `ai.ts` searches placements and plays them through
   `PlayerInput` from `input.ts`. `constants.ts` contains the rule and AI tuning values, `events.ts`
-  defines `MatchEvent`, `rng.ts` supplies seeded randomness, and `math.ts` holds pure math helpers.
+  defines `MatchEvent`, `rng.ts` supplies seeded randomness, and `math.ts` has `clamp()`.
 - `src/i18n/` holds every visible text in `strings.ts`. `i18n.ts` has `t()`, language detection and
   selection, placeholder handling, and world names, mode names and mode descriptions.
 - `src/render/` owns the Three.js presentation. `GameRenderer.ts` owns the renderer, scene and post
@@ -67,7 +67,7 @@ npm run test:e2e
   `package.json` says the same. The README script runs TypeScript directly with Node. The project
   uses TypeScript 6.0.
 - The simulation runs in fixed steps of `PHYSICS_DT` (1/60 s). The renderer interpolates the falling
-  piece within the step. Keep frame time out of `src/core`.
+  piece between the last two steps, `Game.ts` calls `captureStep()` after each one. Keep frame time out of `src/core`.
 - A match is deterministic for the same options, seed and input sequence. All randomness in
   `src/core` goes through `Rng`. The renderer may use `Math.random` for pure decoration. Battle wells
   share the piece sequence and use independent garbage and AI random streams.
@@ -104,7 +104,9 @@ npm run test:e2e
 - Use strict TypeScript and ESLint with `curly` and `eqeqeq`. Fix warnings and keep the checks enabled.
 - Put every visible text in `src/i18n/strings.ts` with German (real umlauts) and English, then call
   `t('key')` from the code. After changing the table, run `npm run i18n:readme`. Unit tests catch an
-  out-of-date README, unused keys, mismatched placeholders and German text outside the table.
+  out-of-date README, unused keys, mismatched placeholders and German text outside the table. The
+  static title and description in `index.html` must match the English `app.title` and
+  `app.description`, a test checks that too.
 
 ## Git
 

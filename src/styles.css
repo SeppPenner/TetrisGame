@@ -32,7 +32,8 @@ html, body, #app {
   --stats-height: 44px;
   --touch-height: clamp(44px, 12vmin, 62px);
   --touch-space: 0px;
-  --banner-height: 31px;
+  --banner-title-size: clamp(14px, 5vmin, 30px);
+  --banner-height: calc(var(--banner-title-size) * 1.1 + 39px);
 }
 
 @media (pointer: coarse) {
@@ -89,6 +90,8 @@ button:focus-visible {
   min-width: min(100%, 450px);
   padding: clamp(24px, 4.5vh, 52px) clamp(22px, 4.1vw, 68px);
 }
+
+.menu-settings { display: contents; }
 
 .logo {
   display: flex;
@@ -416,6 +419,8 @@ dialog.overlay {
 }
 
 dialog.overlay:not([open]) { display: none; }
+dialog.overlay::backdrop { background: transparent; }
+dialog.overlay .mute-button { position: fixed; }
 
 .card {
   display: grid;
@@ -660,10 +665,14 @@ kbd {
 .hud-banner {
   position: absolute;
   inset: auto var(--safe-right) calc(var(--safe-bottom) + var(--touch-space)) var(--safe-left);
+  display: grid;
+  gap: 4px;
+}
+
+.banner-celebrations, .banner-details {
   display: flex;
-  flex-wrap: wrap;
   justify-content: center;
-  gap: 3px 5px;
+  gap: 5px;
 }
 
 .hud-banner span {
@@ -681,7 +690,32 @@ kbd {
 .hud-banner .good { color: var(--ink); background: var(--accent); }
 .hud-banner .warning { color: #321b10; background: var(--gold); }
 
+.banner-celebrations span {
+  min-width: 0;
+  padding: 4px 8px;
+  border-color: #b6ffeb;
+  border-radius: 11px;
+  background: linear-gradient(155deg, #1d5e59, #102d3a 75%);
+  box-shadow: inset 0 2px #c0fff742, 0 0 14px #61f0cd59;
+  color: #e4fff6;
+  font-size: var(--banner-title-size);
+  font-weight: 900;
+  line-height: 1.1;
+  text-align: center;
+  text-shadow: 0 2px #12323a;
+  animation-name: celebration-in;
+}
+
+.banner-celebrations .good {
+  border-color: #ffeda5;
+  background: linear-gradient(150deg, #72511e, #3f2918 75%);
+  box-shadow: inset 0 2px #fff0ae59, 0 0 14px #ffc26659;
+  color: #fff0bb;
+  text-shadow: 0 2px #422b16;
+}
+
 @keyframes banner-in { from { opacity: 0; transform: translateY(5px); } }
+@keyframes celebration-in { from { opacity: 0; transform: scale(.86); } }
 
 .touch {
   position: absolute;
@@ -728,7 +762,9 @@ kbd {
   .logo { font-size: clamp(34px, 10.8vw, 61px); }
 }
 
-@media (max-width: 500px) { #app { --banner-height: 48px; } }
+@media (max-width: 340px) {
+  #app { --banner-height: calc(var(--banner-title-size) * 2.2 + 39px); }
+}
 
 @media (max-width: 620px) {
   .hud-stats {
@@ -746,12 +782,23 @@ kbd {
   #app { --stats-height: 37px; }
 
   .menu-panel {
+    max-height: 100%;
     gap: 6px;
     width: min(500px, 60vw);
     min-width: min(100%, 378px);
-    padding: 8px clamp(14px, 3vw, 29px);
+    padding: 8px clamp(14px, 3vw, 29px) max(10px, var(--safe-bottom));
   }
 
+  .menu-settings {
+    display: flex;
+    flex-direction: column;
+    gap: inherit;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .menu-actions { flex: none; }
   .logo { font-size: clamp(32px, 10vh, 48px); }
   .option { gap: 4px; }
   .options { gap: 5px 8px; }

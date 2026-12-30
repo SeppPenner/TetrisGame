@@ -1,6 +1,7 @@
 import type { Difficulty } from '../core/ai';
 import type { Match } from '../core/match';
 import type { MatchMode } from '../core/modes';
+import { timeCentiseconds } from './format';
 
 export interface MatchRecord {
   bestScore: number | null;
@@ -49,7 +50,7 @@ function integer(value: unknown): number | null {
 }
 
 function time(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+  return typeof value === 'number' && value > 0 && timeCentiseconds(value) !== null ? value : null;
 }
 
 function entry(value: unknown): MatchRecord {
@@ -96,7 +97,7 @@ export function submitRecord(match: Match, playerId: number | null, storage: Rec
       result.newTime = true;
     }
     if (battleWin) {
-      record.wins++;
+      record.wins = Math.min(record.wins + 1, Number.MAX_SAFE_INTEGER);
     }
   }
 

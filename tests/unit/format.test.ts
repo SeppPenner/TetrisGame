@@ -16,7 +16,7 @@ describe('formatTime', () => {
   });
 
   it('shows a placeholder without a valid time', () => {
-    for (const value of [null, undefined, -1, Number.NaN, Infinity]) {
+    for (const value of [null, undefined, -1, Number.NaN, Infinity, 1e308, 1e14]) {
       expect(formatTime(value)).toBe('-:--.--');
     }
   });

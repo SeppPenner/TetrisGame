@@ -33,7 +33,7 @@ Unofficial fan project, not affiliated with or endorsed by The Tetris Company.
 | --- | --- | --- |
 | Marathon | Play until you top out. Pieces fall faster every 10 lines. Pick starting level 1, 5 or 10 in the menu. | Best score and most lines per starting level |
 | Sprint | Clear 40 lines as fast as you can. | Fastest completed Sprint |
-| Battle | Outlast one computer opponent. Both sides get the same piece sequence and send each other garbage. Both reach level 2 after 45 seconds, then gain a level every five seconds up to 20. | Wins and fastest win per difficulty |
+| Battle | Outlast one computer opponent. Both sides get the same piece sequence and send each other garbage. Both reach level 2 after 45 seconds, then gain a level every five seconds up to 20. After three minutes both wells receive waves of four garbage rows at shrinking intervals, and a Battle still undecided after five minutes ends in a draw. | Wins and fastest win per difficulty |
 
 ## Scoring
 
@@ -154,7 +154,7 @@ Use these parameters for testing or sharing a setup. Overrides apply to the curr
 | `quality=low` | `high` or `low` |
 | `autopilot=1` | The AI plays for you |
 | `speed=4` | Positive simulation speed factor, capped at 20 |
-| `seed=7` | Safe integer seed for the first match, incremented for each new match |
+| `seed=7` | Integer seed for the first match, incremented for each new match |
 | `lang=en` | `de` or `en` |
 
 ## Languages
@@ -255,6 +255,7 @@ the list below. Unit tests check that the list is current and that German text s
 | `hud.incoming` | Störreihen im Anflug: {lines} | Incoming garbage: {lines} |
 | `hud.go` | LOS! | GO! |
 | `hud.win` | Gewonnen! | You win! |
+| `hud.draw` | Unentschieden | Draw |
 | `hud.gameOver` | Spiel vorbei | Game over |
 | `touch.hold` | Reserve | Hold |
 | `touch.pause` | Pause | Pause |

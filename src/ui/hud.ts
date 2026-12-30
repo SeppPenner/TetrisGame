@@ -17,6 +17,7 @@ interface Banner {
   key: TextKey;
   values?: Readonly<Record<string, number>>;
   kind?: 'good' | 'warning';
+  celebration?: boolean;
 }
 
 function setText(node: Node, value: string): void {
@@ -25,17 +26,24 @@ function setText(node: Node, value: string): void {
   }
 }
 
+export function outcomeKey(match: Pick<Match, 'mode' | 'winnerId'>, playerId: number): TextKey {
+  if (match.mode === 'battle' && match.winnerId === null) {
+    return 'hud.draw';
+  }
+  return match.winnerId === playerId ? 'hud.win' : 'hud.gameOver';
+}
+
 function clearBanners(info: ClearInfo): Banner[] {
   const banners: Banner[] = [];
   if (info.spin === 'mini') {
-    banners.push({ key: 'hud.spinMini' });
+    banners.push({ key: 'hud.spinMini', celebration: true });
   } else if (info.spin === 'full') {
-    banners.push({ key: SPIN_KEYS[info.lines] ?? SPIN_KEYS[0] });
+    banners.push({ key: SPIN_KEYS[info.lines] ?? SPIN_KEYS[0], celebration: true });
   } else if (info.lines === 4) {
-    banners.push({ key: 'hud.clearFour', kind: 'good' });
+    banners.push({ key: 'hud.clearFour', celebration: true });
   }
   if (info.perfect) {
-    banners.push({ key: 'hud.perfect', kind: 'good' });
+    banners.push({ key: 'hud.perfect', kind: 'good', celebration: true });
   }
   if (info.backToBack) {
     banners.push({ key: 'hud.backToBack' });
@@ -235,7 +243,9 @@ export class Hud {
         break;
       case 'finish':
         if (event.wellId === playerId) {
-          this.showBanners([{ key: event.won ? 'hud.win' : 'hud.gameOver', kind: event.won ? 'good' : 'warning' }]);
+          const key = outcomeKey(match, playerId);
+          const kind = key === 'hud.win' ? 'good' : key === 'hud.gameOver' ? 'warning' : undefined;
+          this.showBanners([{ key, kind }]);
         }
         break;
     }
@@ -263,12 +273,17 @@ export class Hud {
 
   private writeBanner(): void {
     this.banner.classList.toggle('hidden', this.bannerData.length === 0);
-    this.banner.replaceChildren(...this.bannerData.map(({ key, values, kind }) => {
+    const titles = document.createElement('div');
+    titles.className = 'banner-celebrations';
+    const details = document.createElement('div');
+    details.className = 'banner-details';
+    for (const { key, values, kind, celebration } of this.bannerData) {
       const chip = document.createElement('span');
       chip.className = kind ?? '';
       chip.textContent = t(key, values);
-      return chip;
-    }));
+      (celebration ? titles : details).appendChild(chip);
+    }
+    this.banner.replaceChildren(...[titles, details].filter((row) => row.childElementCount > 0));
   }
 
   private layout(): void {

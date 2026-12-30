@@ -9,6 +9,7 @@ import {
 } from '../i18n/i18n';
 import type { RenderQuality } from '../render/GameRenderer';
 import { formatInteger, formatTime } from './format';
+import { outcomeKey } from './hud';
 import { browserStorage, recordFor, recordKey, type MatchRecord, type RecordResult } from './records';
 
 export interface MatchSettings {
@@ -102,16 +103,17 @@ const SOUND_OFF = '<path d="M3 9v6h4l5 4V5L7 9H3Zm13 1 5 5m0-5-5 5"/>';
 export class Screens {
   settings: MatchSettings;
   private readonly menu: HTMLElement;
-  private readonly pause: HTMLElement;
-  private readonly results: HTMLElement;
+  private readonly pause: HTMLDialogElement;
+  private readonly results: HTMLDialogElement;
   private readonly help: HTMLDialogElement;
   private readonly mute: HTMLButtonElement;
   private readonly modeDetail: HTMLElement;
   private readonly menuRecord: HTMLElement;
   private readonly choices: Record<keyof MatchSettings, HTMLElement>;
   private readonly localized: readonly HTMLElement[];
+  private returnFocus: HTMLElement | null = null;
 
-  constructor(parent: HTMLElement, private readonly handlers: ScreenHandlers) {
+  constructor(private readonly parent: HTMLElement, private readonly handlers: ScreenHandlers) {
     this.settings = loadSettings();
     setLanguage(this.settings.language);
 
@@ -123,28 +125,30 @@ export class Screens {
     const gameStart = title.indexOf('Game');
     this.menu.innerHTML = `
       <div class="menu-panel">
-        <header class="menu-heading">
-          <h1 class="logo" id="menu-title" aria-label="${title}">
-            <span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-            <span class="logo-word"><span class="logo-tetris">${title.slice(0, gameStart)}</span><span class="logo-game">${title.slice(gameStart)}</span></span>
-          </h1>
-          <p class="menu-subtitle" data-text="menu.subtitle"></p>
-        </header>
-        <div class="menu-mode">
-          ${option('mode', 'menu.mode')}
-          <p class="mode-detail" aria-live="polite"></p>
+        <div class="menu-settings">
+          <header class="menu-heading">
+            <h1 class="logo" id="menu-title" aria-label="${title}">
+              <span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              <span class="logo-word"><span class="logo-tetris">${title.slice(0, gameStart)}</span><span class="logo-game">${title.slice(gameStart)}</span></span>
+            </h1>
+            <p class="menu-subtitle" data-text="menu.subtitle"></p>
+          </header>
+          <div class="menu-mode">
+            ${option('mode', 'menu.mode')}
+            <p class="mode-detail" aria-live="polite"></p>
+          </div>
+          <div class="menu-world">
+            <h2 class="option-label" id="option-world" data-text="menu.world"></h2>
+            <div class="worlds" role="group" aria-labelledby="option-world"></div>
+          </div>
+          <div class="options">
+            ${option('difficulty', 'menu.difficulty')}
+            ${option('startLevel', 'menu.level')}
+            ${option('quality', 'menu.graphics')}
+            ${option('language', 'menu.language')}
+          </div>
+          <div class="menu-record" hidden></div>
         </div>
-        <div class="menu-world">
-          <h2 class="option-label" id="option-world" data-text="menu.world"></h2>
-          <div class="worlds" role="group" aria-labelledby="option-world"></div>
-        </div>
-        <div class="options">
-          ${option('difficulty', 'menu.difficulty')}
-          ${option('startLevel', 'menu.level')}
-          ${option('quality', 'menu.graphics')}
-          ${option('language', 'menu.language')}
-        </div>
-        <div class="menu-record" hidden></div>
         <div class="menu-actions">
           <button type="button" class="btn primary start" data-testid="start">
             <span data-text="menu.start"></span><span aria-hidden="true">→</span>
@@ -155,23 +159,21 @@ export class Screens {
     this.modeDetail = this.menu.querySelector('.mode-detail')!;
     this.menuRecord = this.menu.querySelector('.menu-record')!;
 
-    this.pause = document.createElement('section');
-    this.pause.className = 'screen overlay hidden';
+    this.pause = document.createElement('dialog');
+    this.pause.className = 'screen overlay';
     this.pause.dataset.testid = 'pause';
-    this.pause.setAttribute('role', 'dialog');
     this.pause.setAttribute('aria-labelledby', 'pause-title');
     this.pause.innerHTML = `
       <div class="card pause-card">
         <h2 id="pause-title" data-text="pause.title"></h2>
-        <button type="button" class="btn primary resume" data-text="pause.resume"></button>
+        <button type="button" class="btn primary resume" data-text="pause.resume" autofocus></button>
         <button type="button" class="btn restart" data-text="pause.restart"></button>
         <button type="button" class="btn to-menu" data-text="pause.mainMenu"></button>
       </div>`;
 
-    this.results = document.createElement('section');
-    this.results.className = 'screen overlay hidden';
+    this.results = document.createElement('dialog');
+    this.results.className = 'screen overlay';
     this.results.dataset.testid = 'results';
-    this.results.setAttribute('role', 'dialog');
     this.results.setAttribute('aria-labelledby', 'results-title');
     this.results.innerHTML = `
       <div class="card results-card">
@@ -180,7 +182,7 @@ export class Screens {
         <table class="results-table"><tbody></tbody></table>
         <p class="result-record hint" hidden></p>
         <div class="buttons">
-          <button type="button" class="btn primary again" data-testid="again" data-text="results.again"></button>
+          <button type="button" class="btn primary again" data-testid="again" data-text="results.again" autofocus></button>
           <button type="button" class="btn to-menu" data-text="pause.mainMenu"></button>
         </div>
       </div>`;
@@ -191,7 +193,7 @@ export class Screens {
     this.help.setAttribute('aria-labelledby', 'help-title');
     this.help.innerHTML = `
       <div class="card help-card">
-        <h2 id="help-title" data-text="menu.controls"></h2>
+        <h2 id="help-title" data-text="menu.controls" tabindex="-1" autofocus></h2>
         <table class="help-table"><tbody>
           ${helpRow('help.move', ['←', '→', 'A', 'D'])}
           ${helpRow('help.softDrop', ['↓', 'S'])}
@@ -211,8 +213,13 @@ export class Screens {
     this.mute = document.createElement('button');
     this.mute.type = 'button';
     this.mute.className = 'mute-button';
+    this.mute.addEventListener('pointerdown', (event) => {
+      if (this.pause.open || this.results.open) {
+        event.preventDefault();
+      }
+    });
     this.mute.addEventListener('click', (event) => {
-      if (event.detail > 0) {
+      if (event.detail > 0 && !this.pause.open && !this.results.open) {
         this.mute.blur();
       }
       this.handlers.onInteract();
@@ -220,6 +227,7 @@ export class Screens {
     });
     this.setMuted(false);
 
+    parent.tabIndex = -1;
     parent.append(this.menu, this.pause, this.results, this.help, this.mute);
     this.localized = [this.menu, this.pause, this.results, this.help].flatMap((screen) =>
       Array.from(screen.querySelectorAll<HTMLElement>('[data-text]')),
@@ -337,6 +345,7 @@ export class Screens {
     this.menu.querySelector('.show-help')!.addEventListener('click', () => {
       this.handlers.onInteract();
       this.help.showModal();
+      this.help.scrollTop = 0;
     });
     this.help.querySelector('.close-help')!.addEventListener('click', () => {
       this.handlers.onInteract();
@@ -352,6 +361,21 @@ export class Screens {
     this.pause.querySelector('.to-menu')!.addEventListener('click', () => this.handlers.onMenu());
     this.results.querySelector('.again')!.addEventListener('click', () => this.handlers.onRestart());
     this.results.querySelector('.to-menu')!.addEventListener('click', () => this.handlers.onMenu());
+    for (const dialog of [this.pause, this.results]) {
+      dialog.addEventListener('cancel', (event) => event.preventDefault());
+      dialog.addEventListener('keydown', (event) => {
+        if (event.key !== 'Tab') {
+          return;
+        }
+        const buttons = dialog.querySelectorAll('button');
+        const first = buttons[0]!;
+        const last = buttons[buttons.length - 1]!;
+        if (document.activeElement === (event.shiftKey ? first : last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+      });
+    }
   }
 
   /** Applies per-visit overrides. An explicit menu choice can replace and save one. */
@@ -383,18 +407,48 @@ export class Screens {
   hideAll(): void {
     this.closeHelp();
     this.menu.classList.add('hidden');
-    this.pause.classList.add('hidden');
-    this.results.classList.add('hidden');
+    this.closeMatchDialog(this.pause);
+    this.closeMatchDialog(this.results);
   }
 
   showMenu(): void {
     this.hideAll();
     this.refreshMenu();
     this.menu.classList.remove('hidden');
+    if (document.activeElement === this.parent) {
+      this.menu.querySelector<HTMLButtonElement>('.start')?.focus();
+    }
   }
 
   showPause(visible: boolean): void {
-    this.pause.classList.toggle('hidden', !visible);
+    if (visible) {
+      this.openMatchDialog(this.pause);
+    } else {
+      this.closeMatchDialog(this.pause);
+    }
+  }
+
+  private openMatchDialog(dialog: HTMLDialogElement): void {
+    this.returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // Keep sound inside the modal so it remains reachable when the page is inert.
+    dialog.append(this.mute);
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+
+  private closeMatchDialog(dialog: HTMLDialogElement): void {
+    if (!dialog.open) {
+      return;
+    }
+    dialog.close();
+    this.help.after(this.mute);
+    const target = this.returnFocus;
+    this.returnFocus = null;
+    if (target && target !== document.body && target.getClientRects().length > 0) {
+      target.focus({ preventScroll: true });
+    } else {
+      this.parent.focus({ preventScroll: true });
+    }
   }
 
   showResults(match: Match, playerId: number | null, record: RecordResult | null = null): void {
@@ -402,7 +456,8 @@ export class Screens {
     const player = match.wells.find((well) => well.id === playerId);
     const won = player !== undefined && match.winnerId === playerId;
     const title = this.results.querySelector('h2')!;
-    title.textContent = t(!player ? 'results.title' : won ? (match.mode === 'sprint' ? 'results.sprintWin' : 'hud.win') : 'hud.gameOver');
+    const key = !player ? 'results.title' : won && match.mode === 'sprint' ? 'results.sprintWin' : outcomeKey(match, player.id);
+    title.textContent = t(key);
     title.classList.toggle('champion', won);
     const body = this.results.querySelector('tbody')!;
     body.replaceChildren();
@@ -430,6 +485,6 @@ export class Screens {
     const hint = this.results.querySelector<HTMLElement>('.result-record')!;
     hint.textContent = record ? recordSummary(match.mode, record.record) : '';
     hint.hidden = hint.textContent.length === 0;
-    this.results.classList.remove('hidden');
+    this.openMatchDialog(this.results);
   }
 }

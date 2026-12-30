@@ -115,6 +115,7 @@ export const STRINGS = {
   'hud.incoming': { de: 'Störreihen im Anflug: {lines}', en: 'Incoming garbage: {lines}' },
   'hud.go': { de: 'LOS!', en: 'GO!' },
   'hud.win': { de: 'Gewonnen!', en: 'You win!' },
+  'hud.draw': { de: 'Unentschieden', en: 'Draw' },
   'hud.gameOver': { de: 'Spiel vorbei', en: 'Game over' },
 
   'touch.hold': { de: 'Reserve', en: 'Hold' },

@@ -58,7 +58,7 @@ function createFlash(geometry: THREE.PlaneGeometry): Flash {
         vec2 p = abs(vUv - 0.5) * 2.0;
         float profile;
         if (uKind == 0) {
-          float plume = pow(1.0 - p.x, 3.0) * pow(1.0 - vUv.y, 1.65);
+          float plume = pow(max(0.0, 1.0 - p.x), 3.0) * pow(max(0.0, 1.0 - vUv.y), 1.65);
           float lines = 0.62 + 0.38 * sin(vUv.x * 91.0 + vUv.y * 11.0);
           profile = plume * lines;
         } else if (uKind == 1) {
@@ -97,7 +97,7 @@ export class EffectsView {
   private emit(
     kind: FlashKind, x: number, y: number, width: number, height: number,
     tint: THREE.Color, life: number, strength: number, driftX = 0,
-  ): void {
+  ): THREE.Mesh {
     const flash = this.flashes[this.next]!;
     this.next = (this.next + 1) % this.flashes.length;
     flash.kind = kind;
@@ -113,6 +113,7 @@ export class EffectsView {
     mesh.position.set(x, y, 0.66);
     mesh.material.uniforms.uTint!.value.copy(tint).multiplyScalar(1.96);
     mesh.material.uniforms.uKind!.value = kind;
+    return mesh;
   }
 
   handle(event: MatchEvent): void {
@@ -156,6 +157,10 @@ export class EffectsView {
         });
         if (major && event.rows.length > 0) {
           const center = event.rows.reduce((sum, y) => sum + cellY(y), 0) / event.rows.length;
+          if (event.info.lines === 4) {
+            const wave = this.emit(WAVE, 0, center, WELL_WIDTH * 1.8, 10, tint, 0.58, 1.45);
+            wave.position.z = -0.2;
+          }
           for (const side of [-1, 1]) {
             this.emit(STREAK, side * (WELL_WIDTH / 2 + 1.65), center, 2.2, 1.8, tint, 0.3, 0.98, side * 2.5);
           }

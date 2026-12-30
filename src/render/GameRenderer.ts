@@ -113,13 +113,23 @@ export class GameRenderer {
     this.updateLayout();
   }
 
+  captureStep(): void {
+    for (const { entities } of this.wells.values()) {
+      entities.motion.capture();
+    }
+  }
+
   handleEvents(events: MatchEvent[]): void {
     for (const event of events) {
       if (event.type === 'attack') {
         this.wells.get(event.fromId)?.effects.handle(event);
         this.wells.get(event.toId)?.effects.handle(event);
       } else if ('wellId' in event) {
-        this.wells.get(event.wellId)?.effects.handle(event);
+        const view = this.wells.get(event.wellId);
+        if (event.type === 'hold' || event.type === 'hardDrop') {
+          view?.entities.motion.capture(true);
+        }
+        view?.effects.handle(event);
         if (event.wellId === this.focusId && this.view === 'match') {
           if (event.type === 'hardDrop') {
             this.rig.nudge(Math.min(0.52, event.distance * 0.032));

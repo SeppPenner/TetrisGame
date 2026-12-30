@@ -11,6 +11,7 @@ import {
   LANGUAGES, detectLanguage, isLanguage, language, modeDescription, modeName, placeholders, setLanguage, t, worldName,
 } from '../../src/i18n/i18n';
 import { STRINGS, type TextKey } from '../../src/i18n/strings';
+import { outcomeKey } from '../../src/ui/hud';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const keys = Object.keys(STRINGS) as TextKey[];
@@ -28,6 +29,12 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe('the text table', () => {
+  it('uses the English title and description in the static page', () => {
+    const index = readFileSync(indexPath, 'utf8');
+    expect(index.match(/<title>([^<]*)<\/title>/)?.[1]).toBe(STRINGS['app.title'].en);
+    expect(index.match(/<meta\s+name="description"\s+content="([^"]*)"/)?.[1]).toBe(STRINGS['app.description'].en);
+  });
+
   it('has a nonempty, trimmed German and English translation for every key', () => {
     for (const key of keys) {
       for (const lang of LANGUAGES) {
@@ -111,6 +118,14 @@ describe('the text table', () => {
 describe('translating', () => {
   const initial = language();
   afterEach(() => setLanguage(initial));
+
+  it('labels Battle draws distinctly from losses in both languages', () => {
+    const draw = outcomeKey({ mode: 'battle', winnerId: null }, 0);
+    expect(t(draw, {}, 'de')).toBe('Unentschieden');
+    expect(t(draw, {}, 'en')).toBe('Draw');
+    expect(outcomeKey({ mode: 'battle', winnerId: 1 }, 0)).toBe('hud.gameOver');
+    expect(outcomeKey({ mode: 'marathon', winnerId: null }, 0)).toBe('hud.gameOver');
+  });
 
   it('fills only supplied placeholders, preserving repeated names when it lists them', () => {
     expect(t('hud.progress', { lines: 12, target: SPRINT_LINES }, 'de')).toBe('12 / 40');

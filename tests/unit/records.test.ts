@@ -105,6 +105,23 @@ describe('records', () => {
     expect(submitRecord(game, 0, null).record).toEqual(EMPTY);
   });
 
+  it('rejects stored and submitted times that cannot be displayed in safe centiseconds', () => {
+    for (const bestTime of [1e14, 1e308]) {
+      const storage = memory({ [KEY]: JSON.stringify({ sprint: { bestTime } }) });
+      expect(recordFor('sprint', storage)).toEqual(EMPTY);
+      expect(submitRecord(sprint(bestTime, true), 0, storage)).toMatchObject({ record: EMPTY, newTime: false });
+      expect(submitRecord(sprint(55, true), 0, storage).newTime).toBe(true);
+    }
+  });
+
+  it('keeps the win count representable when the stored count is at its maximum', () => {
+    const wins = Number.MAX_SAFE_INTEGER;
+    const key = 'battle:normal';
+    const storage = memory({ [KEY]: JSON.stringify({ [key]: { wins } }) });
+    expect(submitRecord(battle(20, 'win'), 0, storage).record.wins).toBe(wins);
+    expect(recordFor(key, storage).wins).toBe(wins);
+  });
+
   it('keeps changes for the visit when storage is blocked or full', () => {
     const blocked = withVisitFallback(() => { throw new Error('blocked'); });
     const full = withVisitFallback(() => ({

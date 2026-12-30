@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { BOARD, PHYSICS_DT } from '../core/constants';
-import { pieceCells } from '../core/pieces';
-import { gravityForLevel } from '../core/scoring';
+import { BOARD } from '../core/constants';
+import { pieceCells, type Rotation } from '../core/pieces';
 import type { Well } from '../core/well';
 import { Blocks } from './blockModel';
 import type { WellPlacement } from './camera';
@@ -16,8 +15,38 @@ const GLOW_COLOURS = {
   victory: new THREE.Color(0x8bf8bb),
 };
 
+/** Retains the vertical position across fixed steps, even when several run before a frame. */
+export class PieceMotion {
+  private piece: Well['active'] = null;
+  private rotation: Rotation | undefined;
+  private previous = 0;
+  private current = 0;
+
+  constructor(private readonly well: Pick<Well, 'active' | 'fall'>) {
+    this.capture();
+  }
+
+  capture(reset = false): void {
+    const piece = this.well.active;
+    const rotation = piece?.rotation;
+    const y = piece ? piece.y - this.well.fall : 0;
+    // A kick can make the old height invalid for the new rotation.
+    this.previous = piece === this.piece && rotation === this.rotation && !reset ? this.current : y;
+    this.current = y;
+    this.piece = piece;
+    this.rotation = rotation;
+  }
+
+  y(alpha: number): number {
+    const piece = this.well.active;
+    const y = piece ? piece.y - this.well.fall : 0;
+    return piece === this.piece && y === this.current ? THREE.MathUtils.lerp(this.previous, y, alpha) : y;
+  }
+}
+
 export class EntitiesView {
   readonly group = new THREE.Group();
+  readonly motion: PieceMotion;
   private readonly frame: WellView;
   private readonly blocks: Blocks;
   private readonly accent: THREE.Color;
@@ -27,6 +56,7 @@ export class EntitiesView {
   private nudge = 0;
 
   constructor(readonly well: Well, theme: Theme) {
+    this.motion = new PieceMotion(well);
     this.frame = new WellView(this.group, theme);
     this.blocks = new Blocks(this.group, BOARD.width * BOARD.visibleHeight + 4);
     this.accent = new THREE.Color(theme.frame.accent);
@@ -72,7 +102,7 @@ export class EntitiesView {
     const active = well.active;
     if (active) {
       const cells = pieceCells(active.type, active.rotation);
-      const preciseFall = well.fall - Math.min(well.fall, PHYSICS_DT * gravityForLevel(well.level) * (1 - alpha));
+      const activeY = this.motion.y(alpha);
       const ghostY = well.ghostY;
       if (ghostY !== null && active.y !== ghostY && !well.toppedOut) {
         for (const cell of cells) {
@@ -83,7 +113,7 @@ export class EntitiesView {
         }
       }
       for (const cell of cells) {
-        const y = active.y + cell.y - preciseFall;
+        const y = activeY + cell.y;
         // The active piece may be seen arriving through the open top of the frame.
         if (y < BOARD.visibleHeight + 2 && y >= 0) {
           this.blocks.draw(active.type, cellX(active.x + cell.x), cellY(y), 0.115, 1, 0.06);
