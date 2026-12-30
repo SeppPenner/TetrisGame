@@ -28,28 +28,4 @@ export class Rng {
   int(min: number, max: number): number {
     return min + Math.floor(this.next() * (max - min + 1));
   }
-
-  /** Picks a key of `weights` with a probability proportional to its weight. */
-  weighted<T extends string>(weights: Readonly<Partial<Record<T, number>>>): T {
-    const entries = Object.entries(weights) as [T, number][];
-    const total = entries.reduce((sum, [, w]) => sum + Math.max(0, w), 0);
-    if (total <= 0) {
-      throw new Error('Rng.weighted needs at least one positive weight');
-    }
-    let roll = this.next() * total;
-    for (const [key, w] of entries) {
-      roll -= Math.max(0, w);
-      if (roll < 0) {
-        return key;
-      }
-    }
-    // Floating point leftovers land on the last positive entry.
-    for (let i = entries.length - 1; i >= 0; i--) {
-      const entry = entries[i]!;
-      if (entry[1] > 0) {
-        return entry[0];
-      }
-    }
-    throw new Error('unreachable');
-  }
 }

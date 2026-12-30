@@ -116,12 +116,14 @@ export class Well {
       return this.hardDrop();
     }
 
-    this.gravity(dt, controls.softDrop);
-    if (this.grounded() || this.lockResets >= TIMING.lockResets) {
-      this.lockAge += dt;
-      if (this.grounded() && this.lockAge + TIME_EPSILON >= TIMING.lockDelay) {
+    const groundedTime = this.gravity(dt, controls.softDrop);
+    if (groundedTime !== null) {
+      this.lockAge += groundedTime;
+      if (this.lockAge + TIME_EPSILON >= TIMING.lockDelay) {
         return this.lock();
       }
+    } else if (this.lockResets >= TIMING.lockResets) {
+      this.lockAge += dt;
     }
     this.refreshGhost();
     return 0;
@@ -156,6 +158,13 @@ export class Well {
     }
     this.canHold = true;
     this.spawn(this.takeNext());
+  }
+
+  /** Removes the scored rows once the clear animation or the match ends. */
+  commitClear(): void {
+    this.board.clearRows(this.clearingRows);
+    this.clearingRows = [];
+    this.clearProgress = 0;
   }
 
   private takeNext(): PieceType {
@@ -255,7 +264,8 @@ export class Well {
     }
   }
 
-  private gravity(dt: number, soft: boolean): void {
+  /** Returns the time spent grounded this step, or null if still falling. */
+  private gravity(dt: number, soft: boolean): number | null {
     const natural = gravityForLevel(this.level);
     const speed = soft ? Math.min(TIMING.maxGravity, natural * TIMING.softDropFactor) : natural;
     this.fall += dt * speed;
@@ -277,8 +287,11 @@ export class Well {
       }
     }
     if (this.grounded()) {
+      const groundedTime = distance > 0 ? this.fall / speed : dt;
       this.fall = 0;
+      return groundedTime;
     }
+    return null;
   }
 
   private landingY(): number {
@@ -398,9 +411,7 @@ export class Well {
     if (this.clearingRows.length > 0) {
       this.clearProgress += dt / TIMING.clearDelay;
       if (this.clearProgress >= 1 - TIME_EPSILON) {
-        this.board.clearRows(this.clearingRows);
-        this.clearingRows = [];
-        this.clearProgress = 0;
+        this.commitClear();
       }
     }
   }

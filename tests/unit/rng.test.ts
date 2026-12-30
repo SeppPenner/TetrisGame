@@ -38,19 +38,4 @@ describe('Rng', () => {
     }
     expect([...seen].sort()).toEqual([1, 2, 3, 4, 5, 6]);
   });
-
-  it('picks weighted keys roughly in proportion', () => {
-    const rng = new Rng(5);
-    const counts = { a: 0, b: 0, c: 0 };
-    for (let i = 0; i < 20000; i++) {
-      counts[rng.weighted({ a: 1, b: 3, c: 0 })]++;
-    }
-    expect(counts.c).toBe(0);
-    expect(counts.b / counts.a).toBeGreaterThan(2.7);
-    expect(counts.b / counts.a).toBeLessThan(3.3);
-  });
-
-  it('refuses weights without any positive entry', () => {
-    expect(() => new Rng(1).weighted({ a: 0, b: -1 })).toThrow();
-  });
 });

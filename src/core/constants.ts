@@ -7,8 +7,15 @@ export const MAX_START_LEVEL = 15;
 export const TIME_EPSILON = 1e-9;
 export const BATTLE = {
   speedUpAfter: 45,
+  firstBoostedLevel: 2,
   secondsPerLevel: 5,
   maxLevel: 20,
+  suddenDeathAfter: 180,
+  suddenDeathLines: 4,
+  suddenDeathInterval: 8,
+  suddenDeathIntervalDecrease: 1,
+  suddenDeathMinInterval: 1,
+  timeLimit: 300,
 } as const;
 
 export const BOARD = {

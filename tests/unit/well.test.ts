@@ -136,6 +136,21 @@ describe('well drops and locking', () => {
     expect(well.pieces).toBe(2);
   });
 
+  it.each([
+    [0, 0],
+    [12, 0.01],
+  ])('waits 0.5 seconds after gravity contacts the floor with %i ticks of prior fall', (leadIn, groundedOnLanding) => {
+    const match = newMatch();
+    const well = match.player!;
+    well.active = { type: 'O', rotation: 0, x: 3, y: 0 };
+    advance(match, leadIn);
+    advance(match, 3, input({ softDrop: true }));
+    expect(well.active!.y).toBe(-1);
+    expect(ofType(advance(match, lockSteps - 1), 'lock')).toHaveLength(0);
+    match.step(PHYSICS_DT - groundedOnLanding);
+    expect(ofType(match.drainEvents(), 'lock')).toHaveLength(1);
+  });
+
   it('locks at 0.5 seconds and grants no more than 15 grounded movement resets', () => {
     const match = newMatch();
     const well = match.player!;

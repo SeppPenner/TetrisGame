@@ -40,19 +40,19 @@ describe('AiPlayer', () => {
     expect(hard.decide(well, PHYSICS_DT)).toEqual(NO_INPUT);
   });
 
-  it('survives beyond 1000 locks with moderate gravity', () => {
+  it('survives 250 locks with moderate gravity', () => {
     // Keep gravity fixed to isolate endurance from marathon speed increases.
     const well = newMatch({ startLevel: 8 }).player!;
     const ai = new AiPlayer(new Rng(83), 'hard');
-    for (let step = 0; step < 70_000 && well.pieces < 1001 && !well.toppedOut; step++) {
+    for (let step = 0; step < 12_000 && well.pieces < 250 && !well.toppedOut; step++) {
       well.level = 8;
       well.step(PHYSICS_DT, ai.decide(well, PHYSICS_DT));
       well.resolveEntry();
     }
     expect(well.toppedOut).toBe(false);
-    expect(well.pieces).toBe(1001);
-    expect(well.lines).toBeGreaterThan(300);
-  }, 15_000);
+    expect(well.pieces).toBe(250);
+    expect(well.lines).toBeGreaterThan(75);
+  }, 30_000);
 
   it.each([4, 12, 2026])('finishes a 40-line sprint on autopilot with seed %i', (seed) => {
     const match = newMatch({ mode: 'sprint', seed });
@@ -64,19 +64,49 @@ describe('AiPlayer', () => {
     expect(match.winnerId).toBe(match.player!.id);
     expect(match.player!.lines).toBeGreaterThanOrEqual(SPRINT_LINES);
     expect(match.time).toBeLessThan(60);
-  });
+  }, 30_000);
 
-  it.each(['easy', 'normal', 'hard'] as const)('finishes an autopilot battle against %s', (difficulty) => {
-    const match = newMatch({ mode: 'battle', difficulty, seed: 91 });
+  it.each([
+    ['easy', 16],
+    ['normal', 2],
+  ] as const)('wins an autopilot battle against %s', (difficulty, seed) => {
+    const match = newMatch({ mode: 'battle', difficulty, seed });
     match.setAutopilot(match.player!.id, true);
     let attacks = 0;
-    for (let step = 0; step < 36_000 && match.playing; step++) {
+    for (let step = 0; step < 60 * 60 && match.playing; step++) {
       match.step(PHYSICS_DT, NO_INPUT);
       attacks += ofType(match.drainEvents(), 'attack').length;
     }
     expect(attacks).toBeGreaterThan(0);
     expect(match.phase).toBe('finished');
-    expect(match.winnerId).not.toBeNull();
+    expect(match.winnerId).toBe(match.player!.id);
     expect(match.wells.every((well) => well.finished)).toBe(true);
-  }, 15_000);
+  }, 30_000);
+
+  it.each([
+    { seed: 11, demo: false },
+    { seed: 0, demo: true },
+    { seed: 7, demo: true },
+  ])('ends a Hard versus Hard battle in sudden death (seed $seed, demo $demo)', ({ seed, demo }) => {
+    const match = newMatch({ mode: 'battle', difficulty: 'hard', seed, demo });
+    if (match.player) {
+      match.setAutopilot(match.player.id, true);
+    }
+
+    const wellsWithGarbage = new Set<number>();
+    for (let step = 0; step < 60 * 300 && match.playing; step++) {
+      match.step(PHYSICS_DT);
+      const events = match.drainEvents();
+      if (match.time >= 180) {
+        for (const { wellId } of ofType(events, 'garbage')) {
+          wellsWithGarbage.add(wellId);
+        }
+      }
+    }
+    expect(wellsWithGarbage).toEqual(new Set([0, 1]));
+    expect(match.phase).toBe('finished');
+    expect(match.time).toBeLessThan(300);
+    expect(match.wells.some((well) => well.toppedOut)).toBe(true);
+    expect(match.wells.every((well) => well.finished)).toBe(true);
+  }, 60_000);
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BATTLE, COUNTDOWN_SECONDS, GARBAGE, PHYSICS_DT, SPRINT_LINES, TIMING } from '../../src/core/constants';
+import { COUNTDOWN_SECONDS, GARBAGE, PHYSICS_DT, SPRINT_LINES, TIMING } from '../../src/core/constants';
 import { input, NO_INPUT } from '../../src/core/input';
 import { pieceCells } from '../../src/core/pieces';
 import { spawnPosition, type Well } from '../../src/core/well';
@@ -161,6 +161,32 @@ describe('match finishes', () => {
     expect(match.wells.every((well) => well.finished && well.finishTime === match.time)).toBe(true);
   });
 
+  it.each([0, 5])('commits a Battle perfect clear when the opponent tops out %i ticks later', (delay) => {
+    const match = newMatch({ mode: 'battle', difficulty: 'easy' });
+    const [player, opponent] = match.wells as readonly [Well, Well];
+    primeTetris(player);
+    opponent.active = { type: 'O', rotation: 0, x: 0, y: 20 };
+    opponent.board.set(1, 20, 'G');
+    match.drainEvents();
+    const hardDrop = input({ hardDrop: true });
+    if (delay > 0) {
+      expect(ofType(advance(match, 1, hardDrop), 'clear')).toHaveLength(1);
+      advance(match, delay - 1);
+      expect(player.board.fullRows()).toEqual([0, 1, 2, 3]);
+    }
+
+    const step = opponent.step.bind(opponent);
+    vi.spyOn(opponent, 'step').mockImplementationOnce((dt) => step(dt, hardDrop));
+    const events = advance(match, 1, delay === 0 ? hardDrop : NO_INPUT);
+    expect(events.at(-1)).toEqual({ type: 'matchOver' });
+    expect(match.winnerId).toBe(player.id);
+    expect(player.lines).toBe(4);
+    expect(player.board.isEmpty()).toBe(true);
+    expect(player.clearingRows).toEqual([]);
+    expect(player.clearProgress).toBe(0);
+    expect(player.active).toBeNull();
+  });
+
   it('treats a simultaneous battle top-out as a draw', () => {
     const match = newMatch({ mode: 'battle' });
     const [player, opponent] = match.wells as readonly [Well, Well];
@@ -228,14 +254,66 @@ describe('battle attacks', () => {
     expect(match.winnerId).toBe(match.wells[1]!.id);
   });
 
-  it('applies the same gravity escalation to both wells in long matches', () => {
+  it('raises both wells to levels 2 at 45 seconds and 3 at 50 seconds, then caps both at 20', () => {
     const match = newMatch({ mode: 'battle' });
-    match.time = BATTLE.speedUpAfter - PHYSICS_DT;
-    const events = advance(match, 1);
-    expect(ofType(events, 'levelUp')).toEqual([
-      { type: 'levelUp', wellId: 0, level: 2 },
-      { type: 'levelUp', wellId: 1, level: 2 },
+    for (const [time, level] of [[45, 2], [50, 3], [135, 20]] as const) {
+      match.time = time - PHYSICS_DT;
+      expect(ofType(advance(match, 1), 'levelUp')).toEqual([
+        { type: 'levelUp', wellId: 0, level },
+        { type: 'levelUp', wellId: 1, level },
+      ]);
+      expect(match.wells.map((well) => well.level)).toEqual([level, level]);
+    }
+    match.time = 150 - PHYSICS_DT;
+    expect(ofType(advance(match, 1), 'levelUp')).toEqual([]);
+    expect(match.wells.map(({ level }) => level)).toEqual([20, 20]);
+  });
+});
+
+describe('battle sudden death', () => {
+  it('queues four rows for each well from three minutes on, at shrinking intervals', () => {
+    const match = newMatch({ mode: 'battle', difficulty: 'easy' });
+    const [player, opponent] = match.wells as readonly [Well, Well];
+    match.time = 180 - 2 * PHYSICS_DT;
+    advance(match, 1);
+    expect(match.wells.map(({ pendingGarbage }) => pendingGarbage)).toEqual([0, 0]);
+    expect(ofType(advance(match, 1), 'attack')).toEqual([]);
+    expect(match.wells.map(({ pendingGarbage }) => pendingGarbage)).toEqual([4, 4]);
+    expect(match.wells.every(({ board }) => board.isEmpty())).toBe(true);
+
+    const hardDrop = input({ hardDrop: true });
+    const step = opponent.step.bind(opponent);
+    vi.spyOn(opponent, 'step').mockImplementationOnce((dt) => step(dt, hardDrop));
+    expect(ofType(advance(match, 1, hardDrop), 'garbage')).toEqual([
+      { type: 'garbage', wellId: player.id, lines: 4 },
+      { type: 'garbage', wellId: opponent.id, lines: 4 },
     ]);
-    expect(match.wells.map(({ level }) => level)).toEqual([2, 2]);
+
+    for (const [time, queued] of [[188, 4], [195, 8], [201, 12]] as const) {
+      match.time = time - 2 * PHYSICS_DT;
+      advance(match, 1);
+      expect(match.wells.map(({ pendingGarbage }) => pendingGarbage)).toEqual([queued - 4, queued - 4]);
+      advance(match, 1);
+      expect(match.wells.map(({ pendingGarbage }) => pendingGarbage)).toEqual([queued, queued]);
+    }
+  });
+
+  it('draws at five minutes if both wells are standing and commits both pending clears', () => {
+    const match = newMatch({ mode: 'battle' });
+    const [player, opponent] = match.wells as readonly [Well, Well];
+    primeTetris(player);
+    primeTetris(opponent);
+    const hardDrop = input({ hardDrop: true });
+    const step = opponent.step.bind(opponent);
+    vi.spyOn(opponent, 'step').mockImplementationOnce((dt) => step(dt, hardDrop));
+    match.time = 300 - 2 * PHYSICS_DT;
+    expect(ofType(advance(match, 1, hardDrop), 'clear')).toHaveLength(2);
+    expect(match.playing).toBe(true);
+    const events = advance(match, 1);
+    expect(ofType(events, 'finish').map(({ won }) => won)).toEqual([false, false]);
+    expect(events.at(-1)).toEqual({ type: 'matchOver' });
+    expect(match.winnerId).toBeNull();
+    expect(match.time).toBeCloseTo(300);
+    expect(match.wells.every((well) => well.finished && well.board.isEmpty() && well.clearingRows.length === 0)).toBe(true);
   });
 });

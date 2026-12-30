@@ -37,6 +37,8 @@ export class Match {
   private countdownValue: number;
   private winner: number | null = null;
   private sprintGoalTime: number | null = null;
+  private nextSuddenDeathWave: number = BATTLE.suddenDeathAfter;
+  private suddenDeathInterval: number = BATTLE.suddenDeathInterval;
   private events: MatchEvent[] = [];
   private readonly emit: EmitEvent = (event) => {
     this.events.push(event);
@@ -87,8 +89,11 @@ export class Match {
     if (this.sprintGoalTime === null) {
       this.time += dt;
     }
-    if (this.mode === 'battle' && this.time + TIME_EPSILON >= BATTLE.speedUpAfter) {
-      this.updateBattleLevel();
+    if (this.mode === 'battle') {
+      if (this.time + TIME_EPSILON >= BATTLE.speedUpAfter) {
+        this.updateBattleLevel();
+      }
+      this.queueSuddenDeathGarbage();
     }
     const attacks = this.wells.map((well, id) => {
       const controls = well.isPlayer && !well.autopilot ? playerInput : this.drivers[id]!.decide(well, dt);
@@ -144,12 +149,24 @@ export class Match {
 
   /** Applies the same rising gravity to both sides of a long battle. */
   private updateBattleLevel(): void {
-    const level = Math.min(BATTLE.maxLevel, 2 + Math.floor((this.time + TIME_EPSILON - BATTLE.speedUpAfter) / BATTLE.secondsPerLevel));
+    const boosts = Math.floor((this.time + TIME_EPSILON - BATTLE.speedUpAfter) / BATTLE.secondsPerLevel);
+    const level = Math.min(BATTLE.maxLevel, BATTLE.firstBoostedLevel + boosts);
     for (const well of this.wells) {
       if (well.level !== level) {
         well.level = level;
         this.emit({ type: 'levelUp', wellId: well.id, level });
       }
+    }
+  }
+
+  private queueSuddenDeathGarbage(): void {
+    const time = Math.min(this.time + TIME_EPSILON, BATTLE.timeLimit);
+    while (this.nextSuddenDeathWave <= time) {
+      for (const well of this.wells) {
+        well.pendingGarbage += BATTLE.suddenDeathLines;
+      }
+      this.nextSuddenDeathWave += this.suddenDeathInterval;
+      this.suddenDeathInterval = Math.max(BATTLE.suddenDeathMinInterval, this.suddenDeathInterval - BATTLE.suddenDeathIntervalDecrease);
     }
   }
 
@@ -180,6 +197,8 @@ export class Match {
       const second = this.wells[1]!;
       if (first.toppedOut || second.toppedOut) {
         this.finish(first.toppedOut === second.toppedOut ? null : first.toppedOut ? second.id : first.id);
+      } else if (this.time + TIME_EPSILON >= BATTLE.timeLimit) {
+        this.finish(null);
       }
       return;
     }
@@ -195,12 +214,13 @@ export class Match {
 
   private finish(winnerId: number | null): void {
     this.winner = winnerId;
-    this.phase = 'finished';
     for (const well of this.wells) {
+      well.commitClear();
       well.finished = true;
       well.finishTime = this.time;
       this.emit({ type: 'finish', wellId: well.id, won: well.id === winnerId, time: this.time });
     }
+    this.phase = 'finished';
     this.emit({ type: 'matchOver' });
   }
 }
